@@ -1,6 +1,10 @@
+
 node_modules
 .next
 .git
 *.md
 npm-debug.log*
 .env*.local
+npm_data
+npm_letsencrypt
+ 
