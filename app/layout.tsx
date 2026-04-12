@@ -2,9 +2,11 @@ import type { Metadata } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'Gökay Eren',
-  description: 'Otomasyon, yapay zeka ve full-stack web geliştirme alanında çalışmalar.',
-  icons: { icon: '/favicon.ico' },
+  title: 'Gökay Eren — Full-Stack & AI Developer',
+  description: 'Web geliştirme, Linux yönetimi, yapay zeka entegrasyonu ve otomasyon sistemleri.',
+  icons: {
+    icon: '/favicon.svg',
+  },
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
