@@ -3,11 +3,11 @@ services:
   # --- 1. Uygulama (Next.js Landing Page) ---
   app:
     build: .
-    container_name: ekosan_app_v2
+    container_name: gokayeren_app
     environment:
       - NODE_ENV=production
     networks:
-      - ekosan_net
+      - gokayeren_net
     restart: unless-stopped
     ports:
       - "5005:3000"
@@ -15,7 +15,7 @@ services:
   # --- 2. Nginx Proxy Manager (Domain Yönetimi) ---
   nginx_proxy:
     image: 'jc21/nginx-proxy-manager:latest'
-    container_name: ekosan_npm
+    container_name: gokayeren_npm
     restart: unless-stopped
     ports:
       - '80:80'
@@ -25,9 +25,9 @@ services:
       - ./npm_data:/data
       - ./npm_letsencrypt:/etc/letsencrypt
     networks:
-      - ekosan_net
+      - gokayeren_net
 
 # --- Ağ Ayarları ---
 networks:
-  ekosan_net:
+  gokayeren_net:
     driver: bridge
