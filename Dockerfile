@@ -1,41 +1,24 @@
-# 1. Base Image: Python 3.10'un hafif sürümü (slim)
-FROM python:3.10-slim
-
-# 2. Çalışma dizini
+FROM node:20-alpine AS deps
 WORKDIR /app
+COPY package.json package-lock.json* ./
+RUN npm ci
 
-# 3. Sistem Bağımlılıkları
-# gcc & libpq-dev: PostgreSQL bağlantısı (psycopg2) için zorunlu.
-# libjpeg-dev & zlib1g-dev: Pillow (resim yükleme/işleme) için zorunlu.
-RUN apt-get update && apt-get install -y \
-    gcc \
-    libpq-dev \
-    libjpeg-dev \
-    zlib1g-dev \
-    && rm -rf /var/lib/apt/lists/*
-
-# 4. Python Paketleri
-# Önce sadece requirements kopyalanır (Docker cache mekanizması için önemli)
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-# Gunicorn requirements.txt içinde yoksa buradan kurulur
-RUN pip install gunicorn
-
-# 5. Kodun Kopyalanması
+FROM node:20-alpine AS builder
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+RUN npm run build
 
-# 6. Ortam Değişkenleri
-ENV FLASK_APP=run.py
-ENV FLASK_DEBUG=0
-# Python çıktılarının loglara anlık düşmesi için:
-ENV PYTHONUNBUFFERED=1 
-
-# 7. Port (Bilgi amaçlı, asıl yönlendirmeyi docker-compose yapar)
-EXPOSE 5000
-
-# 8. Başlatma Komutu
-# sh -c ile zincirleme komut çalıştırıyoruz.
-# flask db upgrade: Veritabanı tablolarını oluşturur/günceller.
-# gunicorn: Uygulamayı başlatır. "-w 4" 4 işçi çalıştırır (Performans için).
-CMD ["sh", "-c", "flask db upgrade && gunicorn -w 4 --bind 0.0.0.0:5000 run:app"]
+FROM node:20-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+RUN addgroup --system --gid 1001 nodejs
+RUN adduser --system --uid 1001 nextjs
+COPY --from=builder /app/public ./public
+COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+USER nextjs
+EXPOSE 3000
+ENV PORT=3000
+ENV HOSTNAME="0.0.0.0"
+CMD ["node", "server.js"]

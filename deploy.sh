@@ -1,24 +1,25 @@
 #!/bin/bash
-
 # Hata olursa dur
 set -e
 
-echo "--- EKOSAN SİSTEM KURULUMU BAŞLATILIYOR ---"
+echo "--- GOKAYEREN LANDING DEPLOY BAŞLATILIYOR ---"
 
 # 1. Github'dan güncel kodları çek
 echo ">>> Git Pull yapılıyor..."
 git pull origin main
 
-# 2. Sistemdeki tüm servisleri ayağa kaldır
-# --build: Python kodunda değişiklik varsa yeniden derler.
-# Nginx Proxy Manager hazır image olduğu için onu tekrar derlemez, sadece başlatır.
-echo ">>> Docker Servisleri Başlatılıyor (App + DB + NPM)..."
+# 2. Değişiklik olan servisleri yeniden derle ve başlat
+# --build: Next.js kodunda değişiklik varsa yeniden derler.
+# --remove-orphans: docker-compose'dan kaldırılan servisleri temizler.
+echo ">>> Docker Servisleri Başlatılıyor..."
 docker compose up -d --build --remove-orphans
 
 # 3. Gereksiz imaj temizliği
 echo ">>> Temizlik yapılıyor..."
 docker image prune -f
 
-echo "--- İŞLEM TAMAMLANDI ---"
-echo "Nginx Proxy Manager Paneli: http://SUNUCU_IP_ADRESI:81"
-echo "Giriş Bilgileri (Varsayılan): admin@example.com / changeme"
+echo ""
+echo "--- DEPLOY TAMAMLANDI ---"
+echo "Site         : https://gokayeren.com"
+echo "NPM Paneli   : http://SUNUCU_IP:81"
+echo "NPM Varsayılan Giriş: admin@example.com / changeme"
