@@ -1,33 +1,42 @@
-version: '3.8'
 services:
-  # --- 1. Uygulama (Next.js Landing Page) ---
   app:
     build: .
     container_name: gokayeren_app
-    environment:
-      - NODE_ENV=production
-    networks:
-      - gokayeren_net
+    init: true
     restart: unless-stopped
-    ports:
-      - "5005:3000"
+    environment:
+      SITE_URL: ${SITE_URL:-https://gokayeren.com}
+      PROXY_HOPS: "1"
+      NEWS_INTERVAL_MINUTES: ${NEWS_INTERVAL_MINUTES:-60}
+    volumes:
+      - site_data:/data
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    logging: &logs
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    networks: [gokayeren_net]
+    # Yalnızca sunucunun kendisinden; dışarıya vekil sunucu üzerinden açılır.
+    ports: ["127.0.0.1:5005:3000"]
 
-  # --- 2. Nginx Proxy Manager (Domain Yönetimi) ---
+  # Alan adı ve sertifika. Vekil hedefi: http://gokayeren_app:3000
   nginx_proxy:
-    image: 'jc21/nginx-proxy-manager:latest'
+    image: jc21/nginx-proxy-manager:latest
     container_name: gokayeren_npm
     restart: unless-stopped
-    ports:
-      - '80:80'
-      - '81:81'
-      - '443:443'
+    logging: *logs
+    ports: ["80:80", "81:81", "443:443"]
     volumes:
       - ./npm_data:/data
       - ./npm_letsencrypt:/etc/letsencrypt
-    networks:
-      - gokayeren_net
+    networks: [gokayeren_net]
 
-# --- Ağ Ayarları ---
+volumes:
+  site_data:
+
 networks:
   gokayeren_net:
     driver: bridge

@@ -1,0 +1,125 @@
+import cookie from '@fastify/cookie'
+import formbody from '@fastify/formbody'
+import statics from '@fastify/static'
+import Fastify from 'fastify'
+import { createHash } from 'node:crypto'
+import type { ServerResponse } from 'node:http'
+import { promisify } from 'node:util'
+import { brotliCompress, constants, gzip } from 'node:zlib'
+import { limited } from './auth.ts'
+import { config } from './config.ts'
+import { domains, site } from './content.ts'
+import { all, one, setting, type Entry } from './db.ts'
+import { html } from './html.ts'
+import { agenda, failure, home, manifest, post, privacy } from './pages.ts'
+import { panel, topics } from './panel.ts'
+import { closeAll, countRequest, join as watch } from './telemetry.ts'
+
+const br = promisify(brotliCompress), gz = promisify(gzip)
+const started = new Date()
+const csp = ["default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self' data: blob:", "font-src 'self'", "connect-src 'self'",
+  "worker-src 'self'", "manifest-src 'self'", "form-action 'self'", "base-uri 'none'", "frame-ancestors 'none'", ...(config.secure ? ['upgrade-insecure-requests'] : [])].join('; ')
+
+export async function build(logger = true) {
+  const app = Fastify({
+    logger: logger && { level: 'warn' }, trustProxy: (_address: string, hop: number) => hop < config.proxyHops,
+    bodyLimit: 256 * 1024, requestTimeout: 30_000, routerOptions: { ignoreTrailingSlash: true, maxParamLength: 120 },
+  })
+  app.addHook('onRequest', async (req, reply) => {
+    countRequest()
+    reply.headers({
+      'content-security-policy': csp, 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'DENY',
+      'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+      'cross-origin-opener-policy': 'same-origin', 'cross-origin-resource-policy': req.url === '/og.jpg' ? 'cross-origin' : 'same-origin',
+      ...(config.secure ? { 'strict-transport-security': 'max-age=31536000; includeSubDomains' } : {}),
+    })
+    if (limited(`istek:${req.ip}`, 600, 60_000)) return reply.code(429).header('retry-after', '60').type('text/plain; charset=utf-8').send('Çok fazla istek')
+  })
+  // Panel sayfaları sıkıştırılmaz: gizli değer ile kullanıcı girdisi aynı yanıtta bulunabilir.
+  app.addHook('onSend', async (req, reply, body) => {
+    if (typeof body !== 'string' || body.length < 1000 || req.url.startsWith('/panel') || reply.hasHeader('content-encoding')) return body
+    const accept = String(req.headers['accept-encoding'] ?? '')
+    const kind = /\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : ''
+    reply.header('vary', 'accept-encoding')
+    if (!kind) return body
+    reply.header('content-encoding', kind).removeHeader('content-length')
+    return kind === 'br' ? br(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } }) : gz(body)
+  })
+  await app.register(cookie)
+  await app.register(formbody)
+  await app.register(statics, {
+    root: config.dist, preCompressed: true, wildcard: false, index: false, dotfiles: 'ignore', cacheControl: false,
+    globIgnore: ['.vite/**'],
+    setHeaders: (res, path) => { res.header('cache-control', path.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=86400') },
+  })
+
+  const page = (reply: any, body: string) => {
+    const tag = `W/"${createHash('sha1').update(body).digest('base64url')}"`
+    reply.header('cache-control', 'public, max-age=0, must-revalidate').header('etag', tag).type('text/html; charset=utf-8')
+    return reply.request.headers['if-none-match'] === tag ? reply.code(304).send() : reply.send(body)
+  }
+  const live = `status = 'yayinda'`
+
+  // Ana sayfa: beş alanın her birinden en yeni kayıt, böylece tek kaynak listeyi doldurmaz.
+  app.get('/', async (_q, reply) => page(reply, home(all<Entry>(`SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY topic ORDER BY published DESC) n FROM entry WHERE ${live}) WHERE n = 1 ORDER BY published DESC LIMIT 5`), setting('telemetry') === '1')))
+  app.get('/gundem', async (req, reply) => {
+    const q = req.query as Record<string, string>
+    const topic = topics.includes(q.konu) ? q.konu : ''
+    const n = Math.min(500, Math.max(1, Math.floor(Number(q.sayfa)) || 1)), size = 20
+    const rows = all<Entry>(`SELECT * FROM entry WHERE ${live} ${topic ? 'AND topic = ?' : ''} ORDER BY published DESC LIMIT ? OFFSET ?`, ...(topic ? [topic] : []), size + 1, (n - 1) * size)
+    return page(reply, agenda(rows.slice(0, size), topics, topic, n, rows.length > size))
+  })
+  app.get('/gundem/:slug', async (req, reply) => {
+    const e = one<Entry>(`SELECT * FROM entry WHERE slug = ? AND kind = 'yazi' AND ${live}`, (req.params as any).slug)
+    return e ? page(reply, post(e)) : reply.callNotFound()
+  })
+  app.get('/gizlilik', async (_q, reply) => page(reply, privacy()))
+  app.get('/cevrimdisi', async (_q, reply) => page(reply, failure(0, 'Bağlantı yok', 'İnternet bağlantısı geri geldiğinde sayfa yeniden açılabilir.')))
+  app.get('/saglik', async (_q, reply) => { one('SELECT 1'); return reply.header('cache-control', 'no-store').send({ ok: true }) })
+  app.get('/api/canli', (req, reply) => {
+    if (setting('telemetry') !== '1') return reply.code(404).send()
+    for (const [k, v] of Object.entries(reply.getHeaders())) reply.raw.setHeader(k, v as string)
+    if (!watch(reply.raw as ServerResponse, req.ip)) return reply.code(503).header('retry-after', '30').send()
+    reply.hijack()
+  })
+
+  app.get('/robots.txt', async (_q, reply) => reply.type('text/plain; charset=utf-8').send(`User-agent: *\nDisallow: /panel\nDisallow: /api/\n\nSitemap: ${config.siteUrl}/sitemap.xml\n`))
+  app.get('/.well-known/security.txt', async (_q, reply) => reply.type('text/plain; charset=utf-8').send(`Contact: mailto:${site.email}\nExpires: ${new Date(started.getTime() + 300 * 86400_000).toISOString()}\nPreferred-Languages: tr, en\nCanonical: ${config.siteUrl}/.well-known/security.txt\n`))
+  app.get('/sitemap.xml', async (_q, reply) => {
+    const posts = all<Entry>(`SELECT * FROM entry WHERE kind = 'yazi' AND ${live} ORDER BY published DESC LIMIT 1000`)
+    return reply.type('application/xml; charset=utf-8').send('<?xml version="1.0" encoding="UTF-8"?>\n' + html`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['/', '/gundem', '/gizlilik'].map((p) => html`<url><loc>${config.siteUrl}${p}</loc></url>`)}${posts.map((p) => html`<url><loc>${config.siteUrl}/gundem/${p.slug}</loc><lastmod>${new Date(p.published).toISOString()}</lastmod></url>`)}</urlset>`)
+  })
+  app.get('/feed.xml', async (_q, reply) => {
+    const rows = all<Entry>(`SELECT * FROM entry WHERE ${live} ORDER BY published DESC LIMIT 30`)
+    return reply.type('application/rss+xml; charset=utf-8').send('<?xml version="1.0" encoding="UTF-8"?>\n' + html`<rss version="2.0"><channel><title>${site.name} gündem</title><link>${config.siteUrl}/gundem</link><description>${site.description}</description><language>tr</language>${rows.map((e) => { const u = e.url ?? `${config.siteUrl}/gundem/${e.slug}`; return html`<item><title>${e.title}</title><link>${u}</link><guid>${u}</guid><category>${e.topic}</category><pubDate>${new Date(e.published).toUTCString()}</pubDate></item>` })}</channel></rss>`)
+  })
+  app.get('/manifest.webmanifest', async (_q, reply) => reply.type('application/manifest+json; charset=utf-8').send(JSON.stringify({
+    id: '/', name: site.name, short_name: 'gokayeren', description: site.description, lang: 'tr', start_url: '/', scope: '/', display: 'standalone',
+    background_color: '#0b1518', theme_color: '#0b1518',
+    icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }],
+    shortcuts: [{ name: 'Gündem', url: '/gundem' }, { name: domains[0].title, url: `/#${domains[0].id}` }],
+  })))
+  const version = createHash('sha256').update(JSON.stringify(manifest)).digest('hex').slice(0, 12)
+  app.get('/sw.js', async (_q, reply) => reply.header('cache-control', 'no-cache').type('text/javascript; charset=utf-8').send(worker(version)))
+
+  await app.register(panel, { prefix: '/panel' })
+
+  app.setNotFoundHandler((req, reply) => reply.code(404).header('cache-control', 'no-store').type('text/html; charset=utf-8').send(failure(404, 'Bu sayfa yok', 'Adres değişmiş ya da hiç var olmamış olabilir.')))
+  app.setErrorHandler((e: any, req, reply) => {
+    const code = e.statusCode >= 400 && e.statusCode < 500 ? e.statusCode : 500
+    if (code === 500) req.log.error(e)
+    reply.code(code).header('cache-control', 'no-store').type('text/html; charset=utf-8')
+      .send(code === 500 ? failure(500, 'Bir şey ters gitti', 'Hata kaydedildi. Kısa süre sonra yeniden deneyin.') : failure(code, 'İstek işlenemedi', 'Gönderilen istek geçerli değil.'))
+  })
+  app.addHook('preClose', async () => closeAll())
+  return app
+}
+
+// Sürümlü dosyalar önbellekten, sayfalar önce ağdan gelir. Panel ve API hiç saklanmaz.
+const worker = (v: string) => `const C='site-${v}';
+self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.add('/cevrimdisi')).then(()=>self.skipWaiting())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url);
+if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname.startsWith('/panel')||u.pathname.startsWith('/api/'))return;
+if(u.pathname.startsWith('/assets/')){e.respondWith(caches.open(C).then(async c=>{const h=await c.match(e.request);if(h)return h;const r=await fetch(e.request);if(r.ok)e.waitUntil(c.put(e.request,r.clone()));return r}));return}
+if(e.request.mode==='navigate')e.respondWith(fetch(e.request).then(r=>{if(r.ok){const k=r.clone();e.waitUntil(caches.open(C).then(c=>c.put(e.request,k)))}return r}).catch(async()=>(await caches.match(e.request))||(await caches.match('/cevrimdisi'))||Response.error()))});`

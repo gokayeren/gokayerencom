@@ -1,0 +1,24 @@
+:root { color-scheme: light dark; --line: light-dark(#cfd6d4, #2f4146); --bg: light-dark(#f6f8f7, #0f1a1d); --raised: light-dark(#fff, #16262b); --ink: light-dark(#14211f, #e9ece6); --soft: light-dark(#52625f, #a4b4b1); --accent: light-dark(#b8410c, #ff8a52); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; padding: .75rem 1.5rem; background: var(--raised); border-bottom: 1px solid var(--line); }
+header nav { display: flex; gap: 1.25rem; flex: 1; }
+main { max-width: 72rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.6rem; margin: 0 0 1.25rem; } h2 { font-size: 1.2rem; margin: 2.5rem 0 .75rem; }
+a { color: inherit; } a:hover { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input, select, textarea, button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: .5rem .7rem; }
+button { background: var(--raised); cursor: pointer; } button:hover { border-color: var(--accent); }
+.danger { color: light-dark(#a3201b, #ff9a92); }
+.box { display: grid; gap: 1rem; max-width: 26rem; padding: 1.25rem; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; }
+.box.wide { max-width: 50rem; margin-bottom: 1rem; }
+.box label:not(.check) { display: grid; gap: .3rem; }
+.box > button { justify-self: start; }
+.check { display: inline-flex; align-items: center; gap: .4rem; }
+.note { padding: .7rem 1rem; border: 1px solid var(--accent); border-radius: 4px; }
+.tabs { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin-bottom: 1rem; } .go { margin-left: auto; }
+table { width: 100%; border-collapse: collapse; } th, td { text-align: left; padding: .6rem .75rem .6rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+td { overflow-wrap: anywhere; } td form { display: flex; flex-wrap: wrap; gap: .4rem .75rem; align-items: center; }
+small { display: block; color: var(--soft); } .err { color: light-dark(#a3201b, #ff9a92); }
+code { font-size: 1.05rem; user-select: all; }
+@media (max-width: 760px) { thead { display: none; } tr { display: block; padding: .6rem 0; border-bottom: 1px solid var(--line); } td { display: block; border: 0; padding: .15rem 0; } }
