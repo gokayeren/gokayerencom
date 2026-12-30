@@ -18,5 +18,5 @@ const precompress = (): Plugin => ({
 })
 export default defineConfig({
   root: 'web', publicDir: '../public', plugins: [precompress()],
-  build: { outDir: '../dist', emptyOutDir: true, manifest: true, target: 'es2023', assetsInlineLimit: 0, chunkSizeWarningLimit: 1200, modulePreload: { polyfill: false }, rollupOptions: { input: ['web/main.ts', 'web/panel.css'] } },
+  build: { outDir: '../dist', emptyOutDir: true, manifest: true, target: 'es2023', assetsInlineLimit: 0, chunkSizeWarningLimit: 1200, modulePreload: { polyfill: false }, rollupOptions: { input: ['web/main.ts', 'web/admin.css'] } },
 })

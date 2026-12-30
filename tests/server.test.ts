@@ -21,10 +21,10 @@ after(async () => { await app.close(); db.close(); rmSync(dir, { recursive: true
 const send = (url: string, form: Record<string, string>, headers: Record<string, string> = {}, ip = '10.1.1.1') =>
   app.inject({ method: 'POST', url, payload: new URLSearchParams(form).toString(), headers: { 'content-type': type, origin, ...headers }, remoteAddress: ip })
 const enter = async (extra = {}, ip?: string) => {
-  const r = await send('/panel/giris', { user: 'deneme', password: 'yalniz-test-parolasi', ...extra }, {}, ip)
+  const r = await send('/admin/login', { user: 'deneme', password: 'yalniz-test-parolasi', ...extra }, {}, ip)
   return { code: r.statusCode, cookie: String(r.headers['set-cookie'] ?? '').split(';')[0] }
 }
-const csrfOf = async (cookie: string) => (await app.inject({ url: '/panel', headers: { cookie } })).body.match(/name="csrf" value="([^"]+)"/)![1]
+const csrfOf = async (cookie: string) => (await app.inject({ url: '/admin', headers: { cookie } })).body.match(/name="csrf" value="([^"]+)"/)![1]
 
 test('ana sayfa güvenlik başlıkları, tek h1 ve arama verisiyle gelir', async () => {
   const r = await app.inject('/')
@@ -40,7 +40,7 @@ test('ana sayfa güvenlik başlıkları, tek h1 ve arama verisiyle gelir', async
   assert.equal((await app.inject({ url: '/', headers: { 'if-none-match': String(r.headers.etag) } })).statusCode, 304)
 })
 test('bilinmeyen adres 404 verir, dizine girmez ve dosya sızdırmaz', async () => {
-  for (const url of ['/yok', '/gundem/yok', '/../package.json', '/%2e%2e/server/db.ts', '/.vite/manifest.json', '/data/site.db', '/.env']) {
+  for (const url of ['/yok', '/news/yok', '/../package.json', '/%2e%2e/server/db.ts', '/.vite/manifest.json', '/data/site.db', '/.env']) {
     const r = await app.inject(url)
     assert.equal(r.statusCode, 404, url)
     assert.match(r.body, /noindex/)
@@ -49,39 +49,55 @@ test('bilinmeyen adres 404 verir, dizine girmez ve dosya sızdırmaz', async () 
 test('manifest, robots, site haritası, akış, güvenlik ve çevrimdışı uçları çalışır', async () => {
   const m = (await app.inject('/manifest.webmanifest')).json()
   for (const i of m.icons) assert.equal((await app.inject(i.src)).statusCode, 200, i.src)
-  for (const u of ['/favicon.ico', '/favicon.svg', '/apple-touch-icon.png', '/og.jpg', '/sahne.webp', '/sahne-dar.webp', '/isler/cpig-aksam.webp', '/cevrimdisi', '/saglik', '/gizlilik'])
+  for (const u of ['/favicon.ico', '/favicon.svg', '/apple-touch-icon.png', '/og.jpg', '/scene.webp', '/scene-narrow.webp', '/work/cpig-sunset.webp', '/offline', '/health', '/privacy'])
     assert.equal((await app.inject(u)).statusCode, 200, u)
-  assert.match((await app.inject('/robots.txt')).body, /Disallow: \/panel/)
-  assert.match((await app.inject('/sitemap.xml')).body, /<loc>http:\/\/localhost:5999\/gundem<\/loc>/)
+  assert.match((await app.inject('/robots.txt')).body, /Disallow: \/admin/)
+  assert.match((await app.inject('/sitemap.xml')).body, /<loc>http:\/\/localhost:5999\/news<\/loc>/)
   assert.match((await app.inject('/feed.xml')).body, /<rss version="2.0">/)
   assert.match((await app.inject('/.well-known/security.txt')).body, /^Contact: mailto:/)
-  assert.match((await app.inject('/sw.js')).body, /cevrimdisi/)
+  assert.match((await app.inject('/sw.js')).body, /offline/)
 })
 test('panel oturumsuz açılmaz; başka kaynaktan ve jetonsuz istek reddedilir', async () => {
-  assert.equal((await app.inject('/panel')).statusCode, 303)
-  assert.equal((await send('/panel/giris', {}, { origin: 'https://baska.example' })).statusCode, 403)
+  assert.equal((await app.inject('/admin')).statusCode, 303)
+  assert.equal((await send('/admin/login', {}, { origin: 'https://baska.example' })).statusCode, 403)
   const { cookie } = await enter()
-  assert.equal((await send('/panel/yazi/yeni', { title: 'a', body: 'b' }, { cookie })).statusCode, 403)
+  assert.equal((await send('/admin/post/new', { title: 'a', body: 'b' }, { cookie })).statusCode, 403)
 })
 test('yazı eklenir, kaçışlanarak yayınlanır, taslağa alınır ve silinir', async () => {
   const { cookie } = await enter()
   const csrf = await csrfOf(cookie)
-  await send('/panel/yazi/yeni', { csrf, title: 'Güçlü Işık <b>', body: '## Başlık\n\n<script>x</script> [adres](https://example.com) [kötü](javascript:alert(1))', topic: '3D', status: 'yayinda' }, { cookie })
-  const page = await app.inject('/gundem/guclu-isik-b')
+  await send('/admin/post/new', { csrf, title: 'Güçlü Işık <b>', body: '## Başlık\n\n<script>x</script> [adres](https://example.com) [kötü](javascript:alert(1))', topic: '3D', status: 'published' }, { cookie })
+  const page = await app.inject('/news/guclu-isik-b')
   assert.equal(page.statusCode, 200)
   assert.match(page.body, /&lt;script&gt;x/)
   assert.doesNotMatch(page.body, /href="javascript/)
   assert.match((await app.inject('/sitemap.xml')).body, /guclu-isik-b/)
-  const id = String(one<{ id: number }>(`SELECT id FROM entry WHERE kind = 'yazi'`)!.id)
-  await send(`/panel/kayit/${id}`, { csrf, status: 'gizli' }, { cookie })
-  assert.equal((await app.inject('/gundem/guclu-isik-b')).statusCode, 404)
-  await send(`/panel/yazi/${id}/sil`, { csrf }, { cookie })
+  const id = String(one<{ id: number }>(`SELECT id FROM entry WHERE kind = 'post'`)!.id)
+  await send(`/admin/entry/${id}`, { csrf, status: 'hidden' }, { cookie })
+  assert.equal((await app.inject('/news/guclu-isik-b')).statusCode, 404)
+  await send(`/admin/post/${id}/delete`, { csrf }, { cookie })
   assert.equal(one('SELECT 1 FROM entry WHERE id = ?', Number(id)), undefined)
+})
+test('sahne saati ve sisi admin ayarından gelir, geçersiz değer yazılmaz', async () => {
+  assert.match((await app.inject('/')).body, /data-hour="17.75" data-mist="3"/)
+  const { cookie } = await enter()
+  const csrf = await csrfOf(cookie)
+  await send('/admin/settings', { csrf, hour: '06:30', mist: '1.5', keepDays: '120', telemetry: 'on' }, { cookie })
+  assert.match((await app.inject('/')).body, /data-hour="6.5" data-mist="1.5"/)
+  await send('/admin/settings', { csrf, hour: '99:00', mist: '80', keepDays: '120', telemetry: 'on', flow: 'on' }, { cookie })
+  assert.match((await app.inject('/')).body, /data-hour="" data-mist="1.5"/)
+})
+test('site tümüyle İngilizcedir; logo, ayar kutusu ve GitHub bağlantısı yoktur', async () => {
+  for (const u of ['/', '/news', '/privacy', '/yok', '/offline', '/admin/login']) {
+    const { body } = await app.inject(u)
+    assert.match(body, /<html lang="en">/)
+    assert.doesNotMatch(body.replace('Gökay Eren', ''), /[çğıöşüÇĞİÖŞÜ]|github|class="console"|class="brand"/i, u)
+  }
 })
 test('çıkıştan sonra eski çerez geçmez', async () => {
   const { cookie } = await enter()
-  await send('/panel/cikis', { csrf: await csrfOf(cookie) }, { cookie })
-  assert.equal((await app.inject({ url: '/panel', headers: { cookie } })).statusCode, 303)
+  await send('/admin/logout', { csrf: await csrfOf(cookie) }, { cookie })
+  assert.equal((await app.inject({ url: '/admin', headers: { cookie } })).statusCode, 303)
 })
 test('iki adımlı doğrulama açılınca kodsuz ve aynı kodla ikinci giriş olmaz', async () => {
   const secret = newTotpSecret()

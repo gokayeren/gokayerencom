@@ -1,15 +1,16 @@
 import * as THREE from 'three/webgpu'
 import { pass, float, uv, vec4, smoothstep } from 'three/tsl'
+import { sharpen } from 'three/addons/tsl/display/SharpenNode.js'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { eyePath, lookPath, stops } from './field.ts'
-import { fogNode, mist, Sky, stage } from './sky.ts'
+import { fogNode, mist, Sky } from './sky.ts'
 import { automation, basalt, cpuLoad, dust, network, pointer, servers, terrain, vault, water, type Tier } from './stations.ts'
 
-export type Level = 'hafif' | 'orta' | 'yuksek'
+export type Level = 'low' | 'medium' | 'high'
 const tiers: Record<Level, Tier> = {
-  hafif: { cells: 110, shadow: 0, columns: 420, dust: 6_000, flow: 8_000, mirror: 0, bloom: false, dpr: 1.25, lite: true },
-  orta: { cells: 160, shadow: 1024, columns: 700, dust: 26_000, flow: 26_000, mirror: 0, bloom: true, dpr: 1.5, lite: false },
-  yuksek: { cells: 260, shadow: 2048, columns: 1100, dust: 110_000, flow: 90_000, mirror: 0.5, bloom: true, dpr: 1.75, lite: false },
+  low: { cells: 110, shadow: 0, columns: 420, dust: 6_000, flow: 8_000, mirror: 0, bloom: false, dpr: 1.75, lite: true, over: 1 },
+  medium: { cells: 160, shadow: 1024, columns: 700, dust: 26_000, flow: 26_000, mirror: 0, bloom: true, dpr: 1.5, lite: false, over: 1 },
+  high: { cells: 260, shadow: 2048, columns: 1100, dust: 80_000, flow: 90_000, mirror: 0.5, bloom: true, dpr: 1.75, lite: false, over: 1.25 },
 }
 export type Stats = { fps: number; ms: number; triangles: number; draws: number; particles: number; backend: string; scale: number; level: Level }
 
@@ -55,9 +56,10 @@ export class Engine {
     private groups: THREE.Object3D[], private spin: (t: number) => void, private still: boolean, private canvas: HTMLCanvasElement,
   ) {}
 
-  static async create(canvas: HTMLCanvasElement, level: Level, still: boolean, forceWebGL = false) {
+  static async create(canvas: HTMLCanvasElement, level: Level, look: { hour: number | null; mist: number }, still: boolean, forceWebGL = false) {
+    mist.value = look.mist
     const tier = tiers[level]
-    const renderer = new THREE.WebGPURenderer({ canvas, antialias: level !== 'yuksek', forceWebGL, powerPreference: 'high-performance' })
+    const renderer = new THREE.WebGPURenderer({ canvas, antialias: level !== 'high', forceWebGL, powerPreference: 'high-performance' })
     await renderer.init()
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = 1.05
@@ -77,16 +79,17 @@ export class Engine {
       const p = pass(scene, camera, { samples: 4 })
       const c = p.getTextureNode()
       const vignette = smoothstep(1.05, 0.35, uv().sub(0.5).length()).mul(0.35).add(0.65)
-      pipeline.outputNode = vec4(c.rgb.add(bloom(c, 0.42, 0.55, 0.85).rgb).mul(vignette), float(1))
+      pipeline.outputNode = vec4(sharpen(c, 0.35).rgb.add(bloom(c, 0.42, 0.55, 0.85).rgb).mul(vignette), float(1))
     }
     const engine = new Engine(renderer, scene, camera, sky, pipeline, tier, level, groups, safe.spin, still, canvas)
+    engine.hour = look.hour
     renderer.onDeviceLost = () => { if (!engine.lost) { engine.lost = true; engine.stop(); engine.onLost?.() } }
     engine.resize()
     engine.place(0, 0)
     // Gölgelendiriciler ilk kareden önce, sayfayı kilitlemeden derlenir.
     await renderer.compileAsync(scene, camera)
     engine.render()
-    if (engine.lost) throw new Error('Ekran kartı bağlantısı koptu')
+    if (engine.lost) throw new Error('Graphics device lost')
     return engine
   }
 
@@ -94,9 +97,6 @@ export class Engine {
   /** Bölüm konumu: 0 ilk durak, 5 son görünüm. */
   travel(s: number) { this.goal = Math.min(5, Math.max(0, s)); if (this.still) this.redraw() }
   jump(s: number) { this.goal = this.at = s; this.redraw() }
-  setStage(n: number) { stage.value = n; this.redraw() }
-  setMist(n: number) { mist.value = n; this.redraw() }
-  setHour(h: number | null) { this.hour = h; this.redraw() }
   setLoad(n: number) { cpuLoad.value += (n - cpuLoad.value) * 0.5 }
   /** Sahne içerikle örtülüyken kare hızı düşürülür. */
   setIdle(v: boolean) { this.idle = v }
@@ -106,7 +106,7 @@ export class Engine {
 
   resize() {
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.tier.dpr) * this.scale)
+    this.renderer.setPixelRatio(this.ratio())
     this.renderer.setSize(w, h, false)
     this.camera.aspect = w / h
     // Dar ekranda nesne kadraja sığsın diye görüş açısı büyür.
@@ -114,6 +114,13 @@ export class Engine {
     this.camera.updateProjectionMatrix()
     this.redraw()
   }
+
+  /** Çizim çözünürlüğü. Ekranın kendi çözünürlüğü (1) korunur; altına yalnızca en hafif seviyede inilir. */
+  private ratio() {
+    const full = Math.min(Math.max(devicePixelRatio, this.tier.over), this.tier.dpr)
+    return Math.max(full * this.scale, this.level === 'low' ? 0.8 : Math.min(1, full))
+  }
+  private get atFloor() { return this.ratio() >= Math.min(Math.max(devicePixelRatio, this.tier.over), this.tier.dpr) * this.scale + 0.001 || this.scale <= 0.55 }
 
   start() {
     if (this.running || this.still || this.lost) return
@@ -135,7 +142,7 @@ export class Engine {
       const i = Math.min(4, Math.round(s))
       const w = Math.max(0, 1 - Math.abs(s - i) * 2) * (s > 4.5 ? 0 : 1)
       this.look.x += (stops[i].x - this.look.x) * w * 0.9
-      this.look.y -= i === 0 || i === 3 ? 10 : 3.5
+      this.look.y -= i === 3 ? 10 : i === 0 ? 7 : 3.5
       this.eye.addScaledVector(this.look.clone().sub(this.eye).normalize(), -9)
     }
     this.eye.x += this.mouse.x * 1.6 + Math.sin(t * 0.17) * 0.5
@@ -185,11 +192,11 @@ export class Engine {
     if (this.idle) return
     // İlk ölçüm derleme dalgalanmasını içerir, sayılmaz.
     if (!this.settled) { this.settled = true; return }
-    this.slow = fps < 42 ? this.slow + 1 : 0
+    this.slow = fps < (this.level === 'low' ? 30 : 45) ? this.slow + 1 : 0
     this.fast = fps > 57 ? this.fast + 1 : 0
     if (this.slow >= 2) {
       this.slow = 0
-      if (this.scale > 0.6) { this.scale = Math.max(0.55, this.scale - 0.15); this.resize() }
+      if (!this.atFloor) { this.scale = Math.max(0.55, this.scale - 0.15); this.resize() }
       else this.onSlow?.()
     } else if (this.fast >= 12 && this.scale < 1) { this.fast = 0; this.scale = Math.min(1, this.scale + 0.1); this.resize() }
   }

@@ -4,9 +4,9 @@ import {
   normalize, positionGeometry, positionLocal, positionWorld, pow, reflector, select, sin, smoothstep, step, time, uniform, uv, varying, vec2, vec3, normalWorld, normalLocal, abs,
 } from 'three/tsl'
 import { height, riverX, stops, world } from './field.ts'
-import { glow, skyColor, stage, staged, sunDir } from './sky.ts'
+import { glow, skyColor, sunDir } from './sky.ts'
 
-export type Tier = { cells: number; shadow: number; columns: number; dust: number; flow: number; mirror: number; bloom: boolean; dpr: number; /** Piksel başına gürültü yerine ucuz hesap */ lite: boolean }
+export type Tier = { cells: number; shadow: number; columns: number; dust: number; flow: number; mirror: number; bloom: boolean; dpr: number; /** Piksel başına gürültü yerine ucuz hesap */ lite: boolean; /** Ekran çözünürlüğü düşükse en az bu oranda çizilir */ over: number }
 export const pointer = uniform(new THREE.Vector3(0, -100, 0))
 /** Sunucunun gerçek çekirdek yükleri; kabin ışıkları bundan beslenir. */
 export const cpuLoad = uniform(0.15)
@@ -28,19 +28,19 @@ export function terrain(t: Tier) {
   }
   geo.computeVertexNormals()
   geo.computeBoundingSphere()
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 })
+  const m = t.lite ? new THREE.MeshLambertNodeMaterial() : new THREE.MeshStandardNodeMaterial({ roughness: 0.95 })
   const surface = Fn(() => {
     const grain = mx_noise_float(positionWorld.mul(0.35)).mul(0.5).add(0.5)
     const broad = mx_noise_float(positionWorld.mul(vec3(0.03, 0.09, 0.03))).mul(0.5).add(0.5)
-    const rock = mix(color('#3a3d3c'), color('#6f655a'), broad).mul(grain.mul(0.5).add(0.6))
-    const moss = mix(color('#263326'), color('#4b5535'), grain)
+    const rock = mix(color('#34414a'), color('#86695a'), broad).mul(grain.mul(0.5).add(0.6))
+    const moss = mix(color('#1f3d33'), color('#66703a'), grain)
     const slope = normalWorld.y
     const ground = mix(rock, moss, smoothstep(0.62, 0.86, slope.add(grain.mul(0.1))).mul(smoothstep(58, 18, positionWorld.y)))
-    const snow = smoothstep(0.55, 0.8, slope.add(broad.mul(0.2))).mul(smoothstep(50, 68, positionWorld.y.add(broad.mul(16))))
-    return mix(ground, color('#cfd8d8'), snow).mul(smoothstep(-1, 2.5, positionWorld.y).mul(0.55).add(0.45))
+    const snow = smoothstep(0.22, 0.5, slope.add(broad.mul(0.25))).mul(smoothstep(40, 53, positionWorld.y.add(broad.mul(14)).add(grain.mul(7))))
+    return mix(ground, color('#f4f8fb'), snow).mul(smoothstep(-1, 2.5, positionWorld.y).mul(0.55).add(0.45))
   })()
   m.colorNode = t.lite ? varying(surface) : surface
-  const mesh = new THREE.Mesh(geo, staged(m, 2.6))
+  const mesh = new THREE.Mesh(geo, m)
   mesh.receiveShadow = true
   return mesh
 }
@@ -78,11 +78,7 @@ export function water(t: Tier) {
   const deep = color('#06171b')
   const glint = pow(max(bounce.dot(sunDir), 0), 420).mul(3.5)
   const lit = mix(deep, mirrored, fresnel).add(glow.mul(glint))
-  const g = positionWorld.xz.div(4)
-  const cell = abs(fract(g.sub(0.5)).sub(0.5)).div(max(g.fwidth(), 0.0001))
-  const wire = float(1).sub(min(min(cell.x, cell.y), 1)).mul(smoothstep(160, 20, positionWorld.sub(cameraPosition).length()))
-  const plan = select(stage.greaterThan(1.5), vec3(0.16), select(stage.greaterThan(0.5), n.mul(0.5).add(0.5).pow(vec3(2.2)), vec3(0.01, 0.03, 0.04).add(vec3(0.05, 0.2, 0.2).mul(wire))))
-  m.colorNode = select(stage.greaterThan(2.5), lit, plan)
+  m.colorNode = lit
   const mesh = new THREE.Mesh(geo, m)
   mesh.rotation.x = -Math.PI / 2
   mesh.position.set(0, 0, (world.near + world.far) / 2)
@@ -116,10 +112,12 @@ export function basalt(t: Tier) {
   const top = step(0.5, normalLocal.y)
   const grain = mx_noise_float(positionWorld.mul(vec3(1.4, 0.5, 1.4))).mul(0.5).add(0.5)
   m.colorNode = mix(color('#23292b'), color('#6b655d'), grain.mul(0.7).add(spot.w.mul(0.3))).mul(mix(float(0.8), float(1.25), top))
+  const frost = top.mul(0.9).add(0.1).mul(smoothstep(9, 13.5, positionWorld.y.add(grain.mul(2))))
+  m.colorNode = mix(m.colorNode as any, color('#eef4f8'), frost)
   m.roughnessNode = mix(float(0.62), float(0.28), top.mul(grain))
   const seam = smoothstep(0.62, 1, wave).mul(smoothstep(0.9, 0.2, spot.z)).mul(step(0.72, spot.w))
   m.emissiveNode = color(accent).mul(seam.mul(top).mul(1.9).add(reach.mul(top).mul(0.9)))
-  const mesh = shadowed(new THREE.Mesh(geo, staged(m, 1)))
+  const mesh = shadowed(new THREE.Mesh(geo, m))
   mesh.count = spots.length
   mesh.frustumCulled = false
   g.add(mesh)
@@ -140,7 +138,7 @@ export function network(t: Tier) {
   const beat = pow(sin(time.mul(1.6).sub(positionWorld.x.mul(0.22)).add(hash(instanceIndex).mul(2))).mul(0.5).add(0.5), 5)
   m.colorNode = color('#20302f')
   m.emissiveNode = mix(color(cool).mul(0.35), color('#eafff9').mul(2.6), beat)
-  const balls = shadowed(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.42, 2), staged(m, 0.4), nodes.length))
+  const balls = shadowed(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.42, 2), m, nodes.length))
   const mat = new THREE.Matrix4()
   nodes.forEach((p, i) => balls.setMatrixAt(i, mat.makeTranslation(p.x, p.y, p.z)))
   balls.frustumCulled = false
@@ -189,7 +187,7 @@ function sprites(geo: THREE.InstancedBufferGeometry, count: number, position: an
   m.positionNode = position
   m.scaleNode = size
   const d = uv().sub(0.5).length().mul(2)
-  m.colorNode = tint.mul(pow(max(float(1).sub(d), 0), 2)).mul(step(2.5, stage))
+  m.colorNode = tint.mul(smoothstep(1, 0.35, d))
   geo.instanceCount = count
   const mesh = new THREE.Mesh(geo, m)
   mesh.frustumCulled = false
@@ -213,14 +211,14 @@ export function dust(count: number) {
   const ember = step(0.93, kind)
   const flicker = sin(time.mul(kind.mul(5).add(1)).add(s.x.mul(40))).mul(0.35).add(0.65)
   const tint = mix(glow.add(0.12).mul(0.2), color(accent).mul(2.4), ember)
-  return sprites(quad(), count, p, mix(float(0.07), float(0.12), ember), tint.mul(fade).mul(flicker))
+  return sprites(quad(), count, p, mix(float(0.035), float(0.075), ember), tint.mul(fade).mul(flicker))
 }
 
 /** 3. durak: kaynaklar, 2 yönlendirici, 14 işçi ve ortak sonuç hattı. */
 export function automation(t: Tier) {
   const g = local(stops[2])
   const steel = () => new THREE.MeshStandardNodeMaterial({ roughness: 0.42, metalness: 0.55, color: '#46504f' })
-  const deck = shadowed(new THREE.Mesh(new THREE.BoxGeometry(46, 0.7, 24), staged(steel(), 2)))
+  const deck = shadowed(new THREE.Mesh(new THREE.BoxGeometry(46, 0.7, 24), steel()))
   deck.position.set(0, 0.6, 0)
   g.add(deck)
   const workers = Array.from({ length: 14 }, (_, i) => new THREE.Vector3(7.5, 1, (i - 6.5) * 1.62))
@@ -235,20 +233,20 @@ export function automation(t: Tier) {
   const busy = pow(sin(time.mul(2.3).add(phase)).mul(0.5).add(0.5), 2)
   const slot = step(0.35, fract(positionGeometry.y.mul(5))).mul(step(0.5, abs(normalLocal.x))).mul(step(abs(positionGeometry.z), 0.42))
   wm.emissiveNode = mix(color(accent).mul(busy.mul(1.7).add(0.25)), color(cool).mul(0.5), turn).mul(slot)
-  const boxes = shadowed(new THREE.InstancedMesh(new THREE.BoxGeometry(2.2, 3.4, 1.15), staged(wm, 0.6), 14))
+  const boxes = shadowed(new THREE.InstancedMesh(new THREE.BoxGeometry(2.2, 3.4, 1.15), wm, 14))
   const mat = new THREE.Matrix4()
   workers.forEach((p, i) => boxes.setMatrixAt(i, mat.makeTranslation(p.x, 2.6, p.z)))
   boxes.frustumCulled = false
 
   const rm = steel()
   rm.emissiveNode = color(accent).mul(step(0.86, sin(positionGeometry.y.mul(5).sub(time.mul(3))))).mul(1.6).mul(step(abs(normalLocal.y), 0.5))
-  const towers = shadowed(new THREE.InstancedMesh(new THREE.CylinderGeometry(1.5, 1.9, 6.4, 8), staged(rm, 0.8), 2))
+  const towers = shadowed(new THREE.InstancedMesh(new THREE.CylinderGeometry(1.5, 1.9, 6.4, 8), rm, 2))
   routers.forEach((p, i) => towers.setMatrixAt(i, mat.makeTranslation(p.x, 4.1, p.z)))
   towers.frustumCulled = false
 
   const im = steel()
   im.emissiveNode = color(cool).mul(step(0.8, normalLocal.y)).mul(0.6)
-  const pads = shadowed(new THREE.InstancedMesh(new THREE.BoxGeometry(2, 1.3, 1.6), staged(im, 0.6), 7))
+  const pads = shadowed(new THREE.InstancedMesh(new THREE.BoxGeometry(2, 1.3, 1.6), im, 7))
   ;[...inputs, out].forEach((p, i) => pads.setMatrixAt(i, mat.makeTranslation(p.x, 1.6, p.z)))
   pads.frustumCulled = false
   g.add(boxes, towers, pads)
@@ -276,7 +274,7 @@ export function automation(t: Tier) {
   pm.positionNode = positionLocal.mul(grow).add(mix(pa.xyz, pb.xyz, ease)).add(vec3(0, sin(k.mul(Math.PI)).mul(2.6), 0))
   pm.colorNode = color('#ffd9c2')
   pm.emissiveNode = mix(color(cool), color(accent), smoothstep(-8, 8, mix(pa.x, pb.x, k))).mul(1.5)
-  const packets = new THREE.Mesh(pg, staged(pm, 0.4))
+  const packets = new THREE.Mesh(pg, pm)
   packets.count = total
   packets.castShadow = true
   packets.frustumCulled = false
@@ -305,18 +303,18 @@ export function servers() {
   const warm = step(0.9, hash(id.add(77)))
   m.colorNode = mix(color('#39464a'), color('#141b1e'), face.mul(frame)).mul(step(0.06, inside.y).mul(0.4).add(0.6))
   m.emissiveNode = mix(color(cool), color(accent), warm).mul(on.mul(2.6).add(idle.mul(0.6)).add(0.03)).mul(dot).mul(frame).mul(face)
-  const racks = shadowed(new THREE.InstancedMesh(new THREE.BoxGeometry(w, h, d), staged(m, 1), spots.length))
+  const racks = shadowed(new THREE.InstancedMesh(new THREE.BoxGeometry(w, h, d), m, spots.length))
   const mat = new THREE.Matrix4()
   spots.forEach((p, i) => racks.setMatrixAt(i, mat.makeTranslation(p.x, h / 2 + 0.7, p.z)))
   racks.frustumCulled = false
-  const deck = shadowed(new THREE.Mesh(new THREE.BoxGeometry(46, 0.8, 34), staged(new THREE.MeshStandardNodeMaterial({ color: '#2b3233', roughness: 0.38, metalness: 0.4 }), 2)))
+  const deck = shadowed(new THREE.Mesh(new THREE.BoxGeometry(46, 0.8, 34), new THREE.MeshStandardNodeMaterial({ color: '#2b3233', roughness: 0.38, metalness: 0.4 })))
   deck.position.set(0, 0.35, -3)
   // Aktif ve bekleyen kopya: iki yedekli hat, trafik birinden diğerine geçer.
   const live = smoothstep(-0.15, 0.15, sin(time.mul(0.35)))
   for (const [z, mine] of [[-7.5, live], [1.5, float(1).sub(live)]] as const) {
     const cm = new THREE.MeshStandardNodeMaterial({ color: '#30393a', roughness: 0.4, metalness: 0.6 })
     cm.emissiveNode = color(cool).mul(smoothstep(0.75, 1, sin(positionLocal.x.mul(0.6).sub(time.mul(5))))).mul(mine).mul(2.2)
-    const pipe = shadowed(new THREE.Mesh(new THREE.BoxGeometry(44, 0.35, 0.7), staged(cm, 1)))
+    const pipe = shadowed(new THREE.Mesh(new THREE.BoxGeometry(44, 0.35, 0.7), cm))
     pipe.position.set(0, h + 1.3, z)
     g.add(pipe)
   }
@@ -329,11 +327,11 @@ export function servers() {
 export function vault(t: Tier) {
   const g = local(stops[4])
   const center = 11
-  const core = shadowed(new THREE.Mesh(new THREE.OctahedronGeometry(2.6, 0), staged((() => {
+  const core = shadowed(new THREE.Mesh(new THREE.OctahedronGeometry(2.6, 0), (() => {
     const m = new THREE.MeshStandardNodeMaterial({ color: '#d8cfc2', roughness: 0.18, metalness: 0.85 })
     m.emissiveNode = color(accent).mul(sin(time.mul(1.4)).mul(0.08).add(0.14))
     return m
-  })(), 0.7)))
+  })()))
   core.position.y = center
   g.add(core)
   const rings: THREE.Object3D[] = []
@@ -341,7 +339,7 @@ export function vault(t: Tier) {
     const m = new THREE.MeshStandardNodeMaterial({ color: '#59625f', roughness: 0.3, metalness: 0.8 })
     const a = uv().x.mul(48 + i * 16)
     m.emissiveNode = color(i === 1 ? accent : cool).mul(step(0.82, fract(a))).mul(step(0.4, hash(floor(a)))).mul(1.6)
-    const ring = shadowed(new THREE.Mesh(new THREE.TorusGeometry(r, 0.3 + i * 0.06, 8, 128), staged(m, 0.8)))
+    const ring = shadowed(new THREE.Mesh(new THREE.TorusGeometry(r, 0.3 + i * 0.06, 8, 128), m))
     ring.position.y = center
     rings.push(ring)
     g.add(ring)
@@ -353,7 +351,7 @@ export function vault(t: Tier) {
   const cellId = floor(u)
   const hit = step(0.985, hash(cellId.x.add(cellId.y.mul(97)).add(floor(time.mul(2)).mul(13))))
   const edge = max(step(0.94, fract(u.x)), step(0.94, fract(u.y)))
-  shell.colorNode = mix(color(cool), color(accent), hit).mul(rim.mul(0.4).add(edge.mul(0.045)).add(hit.mul(0.28))).mul(step(2.5, stage))
+  shell.colorNode = mix(color(cool), color(accent), hit).mul(rim.mul(0.4).add(edge.mul(0.045)).add(hit.mul(0.28)))
   const dome = new THREE.Mesh(new THREE.SphereGeometry(12.2, 64, 32), shell)
   dome.position.y = center
   dome.renderOrder = 4
@@ -366,7 +364,7 @@ export function vault(t: Tier) {
     from.push(dir.x * 26, center + dir.y * 26, dir.z * 26); to.push(dir.x * stop, center + dir.y * stop, dir.z * stop)
   }
   g.add(stream(Math.round(t.flow * 0.5), from, to, { size: 0.13, tint: cool, hot: accent, speed: 0.16, spread: 0.3, arc: 0 }))
-  const base = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(9, 11, 1.4, 6), staged(new THREE.MeshStandardNodeMaterial({ color: '#343b3b', roughness: 0.45 }), 1.5)))
+  const base = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(9, 11, 1.4, 6), new THREE.MeshStandardNodeMaterial({ color: '#343b3b', roughness: 0.45 })))
   base.position.y = 0.4
   g.add(base)
   const spin = (time: number) => rings.forEach((r, i) => r.rotation.set(time * (0.13 + i * 0.05) + i, time * (0.19 - i * 0.07) + i * 1.3, 0))

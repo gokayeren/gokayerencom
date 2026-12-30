@@ -8,7 +8,7 @@ menu.addEventListener('click', () => setMenu(menu.getAttribute('aria-expanded') 
 $('#menu')!.addEventListener('click', (e) => { if ((e.target as Element).closest('a')) setMenu(false) })
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') { setMenu(false); menu.focus() } })
 
-const nf = new Intl.NumberFormat('tr-TR')
+const nf = new Intl.NumberFormat('en-US')
 const canvas = $<HTMLCanvasElement>('.scene canvas')
 if (canvas) startScene(canvas)
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => {}))
@@ -47,22 +47,24 @@ function startScene(canvas: HTMLCanvasElement) {
   addEventListener('resize', resize)
   measure()
 
-  const levels: Level[] = ['hafif', 'orta', 'yuksek']
+  const { hour, mist } = canvas.parentElement!.dataset
+  const look = { hour: hour ? Number(hour) : null, mist: Number(mist) }
+  const levels: Level[] = ['low', 'medium', 'high']
   const guess = (): Level => {
-    const asked = query.get('kalite') as Level
+    const asked = query.get('quality') as Level
     if (levels.includes(asked)) return asked
-    const saved = localStorage.getItem('kalite') as Level
+    const saved = localStorage.getItem('quality') as Level
     if (levels.includes(saved)) return saved
     const memory = (navigator as any).deviceMemory ?? 8, cores = navigator.hardwareConcurrency ?? 4
-    if (matchMedia('(pointer: coarse)').matches) return memory >= 6 && cores >= 8 ? 'orta' : 'hafif'
+    if (matchMedia('(pointer: coarse)').matches) return memory >= 6 && cores >= 8 ? 'medium' : 'low'
     const gl = document.createElement('canvas').getContext('webgl2')
     const name = String(gl?.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? 0x1f01) ?? '')
     gl?.getExtension('WEBGL_lose_context')?.loseContext()
-    if (!gl || /swiftshader|llvmpipe|software|basic render|u?hd graphics/i.test(name)) return 'hafif'
-    return /nvidia|geforce|rtx|radeon rx|radeon pro|apple m/i.test(name) && cores >= 8 ? 'yuksek' : 'orta'
+    if (!gl || /swiftshader|llvmpipe|software|basic render|u?hd graphics/i.test(name)) return 'low'
+    return /nvidia|geforce|rtx|radeon rx|radeon pro|apple m/i.test(name) && cores >= 8 ? 'high' : 'medium'
   }
 
-  let webgl = query.get('arayuz') === 'webgl'
+  let webgl = query.get('renderer') === 'webgl'
   /** Sahneyi yeni bir tuvalde kurar; kurulana kadar sabit görüntü kalır. */
   const reboot = (level: Level) => {
     engine?.dispose(); engine = null
@@ -74,44 +76,26 @@ function startScene(canvas: HTMLCanvasElement) {
   const boot = async (level: Level): Promise<void> => {
     const { Engine } = await import('./engine/index.ts')
     let e: Engine
-    try { e = await Engine.create(canvas, level, still, webgl) } catch (error) {
-      if (webgl) { console.warn('3D sahne açılamadı', error); return }
+    try { e = await Engine.create(canvas, level, look, still, webgl) } catch (error) {
+      if (webgl) { console.warn('3D scene unavailable', error); return }
       webgl = true
       return reboot(level)
     }
     engine = e
-    e.onStats = showStats
+    if (query.has('stats')) e.onStats = (x) => { document.body.dataset.stats = JSON.stringify(x) }
     let losses = 0
-    e.onLost = () => { if (losses++ || (webgl && level === 'hafif')) return; const lower = webgl ? 'hafif' : level; webgl = true; reboot(lower) }
+    e.onLost = () => { if (losses++ || (webgl && level === 'low')) return; const lower = webgl ? 'low' : level; webgl = true; reboot(lower) }
     // En düşük çözünürlük de yetmezse bir alt seviye kalıcı olarak seçilir ve sahne yeniden kurulur.
     e.onSlow = () => {
       const lower = levels[levels.indexOf(level) - 1]
-      if (!lower || query.has('kalite')) { e.onSlow = undefined; return }
-      localStorage.setItem('kalite', lower)
+      if (!lower || query.has('quality')) { e.onSlow = undefined; return }
+      localStorage.setItem('quality', lower)
       reboot(lower)
     }
     measure(); e.jump(position()); travel()
-    apply()
     document.body.classList.add('scene-on')
-    if (panel) panel.hidden = false
     if (!document.hidden) e.start()
   }
-
-  const panel = $<HTMLFormElement>('.console')
-  const stat = (k: string, v: string) => { const el = $(`[data-stat="${k}"]`); if (el) el.textContent = v }
-  const showStats = (s: import('./engine/index.ts').Stats) => {
-    stat('fps', nf.format(Math.round(s.fps))); stat('triangles', nf.format(Math.round(s.triangles))); stat('particles', nf.format(s.particles)); stat('backend', s.backend)
-  }
-  let hour: number | null = null
-  const apply = () => {
-    if (!panel || !engine) return
-    const f = new FormData(panel)
-    engine.setStage(Number(f.get('stage'))); engine.setMist(Number(f.get('mist'))); engine.setHour(hour)
-    ;(panel.elements.namedItem('fog') as HTMLOutputElement).value = Number(f.get('mist')).toFixed(1).replace('.', ',')
-    ;(panel.elements.namedItem('clock') as HTMLOutputElement).value = hour === null ? 'Otomatik' : `${String(Math.floor(hour) % 24).padStart(2, '0')}.${String(Math.round((hour % 1) * 60)).padStart(2, '0')}`
-  }
-  panel?.addEventListener('submit', (e) => e.preventDefault())
-  panel?.addEventListener('input', (e) => { const t = e.target as HTMLInputElement; if (t.name === 'hour') hour = Number(t.value); apply() })
 
   addEventListener('pointermove', (e) => engine?.point((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), { passive: true })
   document.addEventListener('pointerleave', () => engine?.leave())
@@ -119,7 +103,7 @@ function startScene(canvas: HTMLCanvasElement) {
   document.addEventListener('visibilitychange', () => (document.hidden ? engine?.stop() : engine?.start()))
 
   // Önce sayfa okunur hâle gelir, 3D sonra yüklenir. Veri tasarrufu açıksa sabit görüntü kalır.
-  const go = () => { if (!(navigator as any).connection?.saveData || query.has('kalite')) void boot(guess()) }
+  const go = () => { if (!(navigator as any).connection?.saveData || query.has('quality')) void boot(guess()) }
   if (document.readyState === 'complete') setTimeout(go, 60); else addEventListener('load', () => setTimeout(go, 60))
   startLive((load) => engine?.setLoad(load))
 }
@@ -129,17 +113,17 @@ function startLive(onLoad: (load: number) => void) {
   if (!box) return
   const cores = $<HTMLElement>('.cores', box)!
   const put = (k: string, v: string) => { $(`[data-live="${k}"]`, box)!.textContent = v }
-  const pct = (v: number) => `%${nf.format(Math.round(v * 100))}`
+  const pct = (v: number) => `${nf.format(Math.round(v * 100))}%`
   let source: EventSource | null = null
   const open = () => {
-    source ??= new EventSource('/api/canli')
+    source ??= new EventSource('/api/live')
     source.onmessage = (e) => {
       const s = JSON.parse(e.data) as { cpu: number[]; mem: number; loop: number; rps: number; viewers: number; up: number }
       const cpu = s.cpu.reduce((a, b) => a + b, 0) / s.cpu.length
       while (cores.children.length < s.cpu.length) cores.append(document.createElement('i'))
       s.cpu.forEach((v, i) => (cores.children[i] as HTMLElement).style.setProperty('--v', String(Math.max(0.03, v))))
-      put('cpu', pct(cpu)); put('mem', pct(s.mem)); put('loop', `${s.loop.toLocaleString('tr-TR', { maximumFractionDigits: 1 })} ms`)
-      put('rps', nf.format(s.rps)); put('viewers', nf.format(s.viewers)); put('up', s.up > 172800 ? `${nf.format(Math.floor(s.up / 86400))} gün` : `${nf.format(Math.floor(s.up / 3600))} saat`)
+      put('cpu', pct(cpu)); put('mem', pct(s.mem)); put('loop', `${s.loop.toLocaleString('en-US', { maximumFractionDigits: 1 })} ms`)
+      put('rps', nf.format(s.rps)); put('viewers', nf.format(s.viewers)); put('up', s.up > 172800 ? `${nf.format(Math.floor(s.up / 86400))} days` : `${nf.format(Math.floor(s.up / 3600))} h`)
       box.hidden = false
       onLoad(cpu)
     }

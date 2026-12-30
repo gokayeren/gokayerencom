@@ -20,11 +20,11 @@ CREATE TABLE IF NOT EXISTS source (
   active INTEGER NOT NULL DEFAULT 1, auto INTEGER NOT NULL DEFAULT 1,
   last_run INTEGER, last_error TEXT, etag TEXT);
 CREATE TABLE IF NOT EXISTS entry (
-  id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('haber','yazi')),
+  id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('news','post')),
   source_id INTEGER REFERENCES source(id) ON DELETE SET NULL, source_name TEXT,
   url TEXT UNIQUE, slug TEXT UNIQUE, title TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '',
   body TEXT NOT NULL DEFAULT '', topic TEXT NOT NULL, lang TEXT NOT NULL DEFAULT 'en',
-  status TEXT NOT NULL CHECK (status IN ('yayinda','bekliyor','gizli')),
+  status TEXT NOT NULL CHECK (status IN ('published','pending','hidden')),
   published INTEGER NOT NULL, created INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS entry_list ON entry(status, published DESC);
 CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -33,9 +33,9 @@ CREATE TABLE IF NOT EXISTS audit (
 `)
 
 export type Entry = {
-  id: number; kind: 'haber' | 'yazi'; source_name: string | null; url: string | null; slug: string | null
+  id: number; kind: 'news' | 'post'; source_name: string | null; url: string | null; slug: string | null
   title: string; summary: string; body: string; topic: string; lang: string
-  status: 'yayinda' | 'bekliyor' | 'gizli'; published: number; created: number
+  status: 'published' | 'pending' | 'hidden'; published: number; created: number
 }
 export type Source = {
   id: number; name: string; url: string; topic: string; active: number; auto: number
@@ -46,7 +46,7 @@ export const all = <T>(sql: string, ...args: any[]) => db.prepare(sql).all(...ar
 export const one = <T>(sql: string, ...args: any[]) => db.prepare(sql).get(...args) as T | undefined
 export const run = (sql: string, ...args: any[]) => db.prepare(sql).run(...args)
 
-const defaults: Record<string, string> = { telemetry: '1', news: '1', keepDays: '120' }
+const defaults: Record<string, string> = { telemetry: '1', news: '1', keepDays: '120', hour: '17.75', mist: '3', flow: '0' }
 export const setting = (key: string) =>
   one<{ value: string }>('SELECT value FROM setting WHERE key = ?', key)?.value ?? defaults[key] ?? ''
 export const setSetting = (key: string, value: string) =>
@@ -62,13 +62,13 @@ if (setting('seeded') !== '1') {
   for (const s of [
     ['Three.js', 'https://github.com/mrdoob/three.js/releases.atom', '3D'],
     ['Khronos Group', 'https://www.khronos.org/feeds/news_feed', '3D'],
-    ['Hugging Face', 'https://huggingface.co/blog/feed.xml', 'Yapay zekâ'],
-    ['OpenAI', 'https://openai.com/news/rss.xml', 'Yapay zekâ'],
-    ['Node.js', 'https://nodejs.org/en/feed/blog.xml', 'Otomasyon'],
-    ['PostgreSQL', 'https://www.postgresql.org/news.rss', 'Sunucu'],
-    ['Kubernetes', 'https://kubernetes.io/feed.xml', 'Sunucu'],
-    ['Docker', 'https://www.docker.com/blog/feed/', 'Sunucu'],
-    ['Ubuntu Security', 'https://ubuntu.com/security/notices/rss.xml', 'Güvenlik'],
+    ['Hugging Face', 'https://huggingface.co/blog/feed.xml', 'AI'],
+    ['OpenAI', 'https://openai.com/news/rss.xml', 'AI'],
+    ['Node.js', 'https://nodejs.org/en/feed/blog.xml', 'Automation'],
+    ['PostgreSQL', 'https://www.postgresql.org/news.rss', 'Servers'],
+    ['Kubernetes', 'https://kubernetes.io/feed.xml', 'Servers'],
+    ['Docker', 'https://www.docker.com/blog/feed/', 'Servers'],
+    ['Ubuntu Security', 'https://ubuntu.com/security/notices/rss.xml', 'Security'],
   ]) seed.run(...(s as [string, string, string]))
   setSetting('seeded', '1')
 }
