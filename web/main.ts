@@ -19,6 +19,7 @@ function startScene(canvas: HTMLCanvasElement) {
   const stages = [...document.querySelectorAll<HTMLElement>('[data-stop]')]
   let engine: Engine | null = null
   let marks: { top: number; bottom: number; stop: number }[] = []
+  const tour = $<HTMLElement>('.tour')
   const links = new Map([...document.querySelectorAll<HTMLAnchorElement>('#menu a[href^="/#"]')].map((a) => [a.hash.slice(1), a]))
 
   const measure = () => { marks = stages.map((e) => { const r = e.getBoundingClientRect(); return { top: r.top + scrollY, bottom: r.bottom + scrollY, stop: Number(e.dataset.stop) } }); travel() }
@@ -32,6 +33,7 @@ function startScene(canvas: HTMLCanvasElement) {
   function travel() {
     const y = scrollY, h = innerHeight, s = position()
     engine?.travel(s)
+    if (tour) { const m = marks[stages.indexOf(tour)]; if (m) engine?.walk((y - m.top) / Math.max(1, m.bottom - m.top - h)) }
     engine?.setIdle(!marks.some((m) => m.top < y + h - 40 && m.bottom > y + 40))
     const here = stages[Math.round(s)]?.closest('[id]')?.id
     for (const [id, a] of links) if (id === here && y > 40) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current')
@@ -48,7 +50,7 @@ function startScene(canvas: HTMLCanvasElement) {
   measure()
 
   const { hour, mist } = canvas.parentElement!.dataset
-  const look = { hour: Number(query.get('hour') ?? hour), mist: Number(mist), weather: query.get('weather') === 'rain' ? 'rain' as const : 'clear' as const, view: query.get('view')?.split(',').map(Number) }
+  const look = { hour: Number(query.get('hour') ?? hour), mist: Number(mist) }
   const levels: Level[] = ['low', 'medium', 'high']
   const guess = (): Level => {
     const asked = query.get('quality') as Level

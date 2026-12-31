@@ -1,8 +1,8 @@
 // Veri merkezi koridoru. Işıkların yoğunluğu bu sayfayı sunan makinenin anlık yüküdür.
 import * as THREE from 'three/webgpu'
-import { abs, color, exp, float, floor, fract, hash, instanceIndex, mix, normalLocal, positionGeometry, positionLocal, positionWorld, sin, smoothstep, step, time, vec2 } from 'three/tsl'
+import { abs, cameraPosition, color, exp, float, floor, fract, hash, instanceIndex, mix, normalLocal, positionGeometry, positionLocal, positionWorld, sin, smoothstep, step, time, vec2, vec3 } from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { accent, cool, cpuLoad, flakes, instances, noise, reflection, solid, stream, type Stop, type Tier, type World } from '../common.ts'
+import { accent, cool, cpuLoad, flakes, instances, noise, reflection, solid, stream, studio, type Stop, type Tier, type World } from '../common.ts'
 import { dome, haze, lights, type Mood } from '../sky.ts'
 
 export const hallStop: Stop = {
@@ -15,8 +15,9 @@ const mood: Mood = {
 }
 const rows = 26, gap = 2.3, D = 3.4, HH = 7
 
-export function hall(t: Tier): World {
+export function hall(t: Tier, renderer: THREE.WebGPURenderer): World {
   const scene = new THREE.Scene(), low = t.level === 'low'
+  if (!low) { scene.environment = studio(renderer, 'cool'); scene.environmentIntensity = 0.5 }
   const near = 32
   const spots: THREE.Matrix4[] = []
   for (const side of [-1, 1]) for (let i = 0; i < rows * 2; i++) spots.push(new THREE.Matrix4().makeTranslation(side * (gap + 1.1 + D / 2), HH / 2 + 0.1, near - i * 2.1))
@@ -93,7 +94,7 @@ export function hall(t: Tier): World {
   floorMesh.receiveShadow = true
   if (r.target) { r.target.position.z = 0; floorMesh.add(r.target) }
   const endM = new THREE.MeshBasicNodeMaterial()
-  endM.colorNode = mix(color('#0f1d24'), color('#bfeaf8').mul(1.3), smoothstep(1.7, 1.5, abs(positionLocal.x)).mul(smoothstep(2.9, 2.7, abs(positionLocal.y.add(1)))))
+  endM.colorNode = mix(color('#0f1d24'), mix(color('#7fd3ea').mul(0.55), color('#ffd2a3').mul(1.9), smoothstep(2.4, -2.9, positionLocal.y.add(1))).mul(smoothstep(0.03, 0.06, abs(positionLocal.x))), smoothstep(1.7, 1.6, abs(positionLocal.x)).mul(smoothstep(2.9, 2.8, abs(positionLocal.y.add(1)))))
   const end = new THREE.Mesh(new THREE.PlaneGeometry(14, 10), endM)
   end.position.set(0, 4.6, -80)
   scene.add(floorMesh, end, dome(t, { space: true, disc: 0 }))
@@ -104,6 +105,16 @@ export function hall(t: Tier): World {
     stream(Math.round(7000 * Math.max(0.2, t.grains)), a, b, { size: 0.07, tint: color('#a8ecff'), hot: color(accent).mul(2), speed: 9, spread: 0.12, gain: 0.9 }),
     flakes(Math.round(7000 * t.grains), { box: [18, 14, 40], drift: [0.05, 0.12, 0.2], size: 0.022, tint: color('#cdefff').mul(0.35), sway: 0.25 }),
   )
+  // Zemine çöken soğuk hava: kapı ışığını tutar, koridora derinlik verir.
+  if (!low) {
+    const cold = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide })
+    const flow = noise(positionWorld.mul(0.55).add(vec3(0, time.mul(0.03), time.mul(0.16)))).mul(noise(positionWorld.mul(1.7).add(vec3(time.mul(0.05), 0, time.mul(0.3)))).add(0.35))
+    cold.colorNode = color('#7fd0e6').mul(flow).mul(smoothstep(0.5, 0.15, abs(positionGeometry.y))).mul(smoothstep(3, 9, positionWorld.distance(cameraPosition))).mul(0.055)
+    const floorY = 0, sheets = Array.from({ length: 16 }, (_, i) => new THREE.Matrix4().makeTranslation(0, floorY + 0.55, 12 - i * 4.2))
+    const veil = instances(new THREE.PlaneGeometry(9, 1.6), cold, sheets)
+    veil.castShadow = veil.receiveShadow = false; veil.renderOrder = 4
+    scene.add(veil)
+  }
   scene.fogNode = haze()
   const light = lights(scene, mood, 0, 40, [0, 0, 0])
   return { scene, mood, light }

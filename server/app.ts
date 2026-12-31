@@ -17,7 +17,7 @@ import { closeAll, countRequest, join as watch } from './telemetry.ts'
 
 const br = promisify(brotliCompress), gz = promisify(gzip)
 const started = new Date()
-const csp = ["default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self' data: blob:", "font-src 'self'", "connect-src 'self'",
+const csp = ["default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self' data: blob:", "font-src 'self'", "connect-src 'self'", "media-src 'self'",
   "worker-src 'self'", "manifest-src 'self'", "form-action 'self'", "base-uri 'none'", "frame-ancestors 'none'", ...(config.secure ? ['upgrade-insecure-requests'] : [])].join('; ')
 
 export async function build(logger = true) {

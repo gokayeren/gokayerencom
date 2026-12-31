@@ -16,12 +16,16 @@ export type Tier = {
   rich: boolean
   dpr: number
   /** Ekran çözünürlüğü düşükse en az bu oranda çizilir */ over: number
+  /** En çok kaç piksel çizilir; 4K ekranda kendi çözünürlüğü */ pixels: number
 }
 export const tiers: Record<Level, Tier> = {
-  low: { level: 'low', shadow: 1024, grains: 0.12, mirror: 0, post: false, rich: false, dpr: 1.75, over: 1 },
-  medium: { level: 'medium', shadow: 1024, grains: 0.4, mirror: 0.35, post: true, rich: false, dpr: 1.5, over: 1 },
-  high: { level: 'high', shadow: 2048, grains: 1, mirror: 0.5, post: true, rich: true, dpr: 1.75, over: 1.25 },
+  low: { level: 'low', shadow: 1024, grains: 0.12, mirror: 0, post: false, rich: false, dpr: 1.75, over: 1, pixels: 2.2e6 },
+  medium: { level: 'medium', shadow: 1024, grains: 0.4, mirror: 0.35, post: true, rich: false, dpr: 2, over: 1, pixels: 3.7e6 },
+  high: { level: 'high', shadow: 2048, grains: 1, mirror: 0.5, post: true, rich: true, dpr: 2, over: 1.25, pixels: 3840 * 2160 },
 }
+
+/** Ekran için çizim oranı. */
+export const sizeFor = (t: Tier, w: number, h: number) => Math.min(Math.max(devicePixelRatio, t.over), t.dpr, Math.sqrt(t.pixels / Math.max(1, w * h)))
 
 export const accent = '#ff7a3d', cool = '#8fd6cf'
 /** Bu sayfayı sunan makinenin anlık yükü; kabin ışıkları bundan beslenir. */
@@ -32,7 +36,7 @@ export const ray = uniform(new THREE.Vector3(0, 1, 0))
 export type Shot = { eye: [number, number, number]; look: [number, number, number] }
 /** Bir durağın kamerası: geliş, bekleyiş ve gidiş. */
 export type Stop = { from: Shot; rest: Shot; to: Shot; /** Geçişte ekranı kaplayan bulutun rengi */ veil: string; /** Dar ekranda uzaklaşma */ back?: number }
-export type World = { scene: THREE.Scene; mood: import('./sky.ts').Mood; light: THREE.DirectionalLight | null; update?: (t: number) => void; rays?: boolean }
+export type World = { scene: THREE.Scene; mood: import('./sky.ts').Mood; light: THREE.DirectionalLight | null; update?: (t: number) => void; rays?: boolean; /** Kendi motoruyla çizilen sahne */ coast?: import('./coast.ts').Coast; dispose?: () => void }
 
 // Piksel başına gürültü hesaplamak yerine hazır bir hacim örneklenir: zayıf kartta da ucuzdur.
 const volume = (() => {
@@ -149,5 +153,19 @@ export function reflection(t: Tier, o: { scale: number; rough: number; speed?: n
   }
   const facing = max(view.negate().dot(n), 0)
   return { image, target, fresnel: pow(float(1).sub(facing), 4), glint: glow.mul(pow(max(bounce.dot(sunDir), 0), 300)), ripple }
+}
+/** Metal ve boyanın yansıttığı ortam: karanlık bir salonda şerit ışıklar ve yumuşak kutular. */
+export function studio(renderer: THREE.WebGPURenderer, tone: 'warm' | 'cool') {
+  const room = new THREE.Scene(), add = (w: number, h: number, x: number, y: number, z: number, c: string, k: number) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide }))
+    m.position.set(x, y, z); m.lookAt(0, 0, 0); room.add(m)
+  }
+  room.background = new THREE.Color(tone === 'warm' ? '#141a20' : '#0c151b')
+  const key = tone === 'warm' ? '#ffe3c4' : '#d9f2ff', side = tone === 'warm' ? '#7fb6e6' : '#4fc3e0'
+  for (const z of [-4, 0, 4]) add(14, 0.9, 0, 6, z, key, 9)
+  add(5, 5, 9, 3, 6, key, 2.4); add(4, 7, -9, 2, -3, side, 2.6); add(20, 1.2, 0, -5, 0, '#20262b', 1)
+  const maker = new THREE.PMREMGenerator(renderer), map = maker.fromScene(room, 0.02).texture
+  room.traverse((o: any) => { o.geometry?.dispose(); o.material?.dispose() })
+  return map
 }
 export { color }

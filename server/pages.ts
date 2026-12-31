@@ -28,7 +28,7 @@ ${p.index === false ? html`<meta name="robots" content="noindex">` : html`<link 
 <meta name="color-scheme" content="dark">
 <meta property="og:type" content="${p.type ?? 'website'}"><meta property="og:locale" content="en_US"><meta property="og:site_name" content="${site.name}">
 <meta property="og:title" content="${p.title}"><meta property="og:description" content="${p.description}"><meta property="og:url" content="${url}">
-<meta property="og:image" content="${image}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="The Earth from space at sunset with city lights, a real-time 3D scene">
+<meta property="og:image" content="${image}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="The Earth from space at sunrise with city lights and the Milky Way, a real-time 3D scene">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">
@@ -52,11 +52,12 @@ ${p.ld ? html`<script type="application/ld+json">${json(p.ld)}</script>` : ''}
 const system = (s: System) => html`<article class="system"><h4>${s.title}</h4><div><p>${s.text}</p>
 <ul class="stack" aria-label="Technologies used">${s.stack.map((t) => html`<li>${t}</li>`)}</ul></div></article>`
 
+const shot = (name: string, w: number, h: number, alt: string, text: string, wide = false) => html`<figure${wide ? html` class="wide"` : ''}><img src="/work/${name}.webp" srcset="/work/${name}-small.webp ${Math.round(w / 2)}w, /work/${name}.webp ${w}w" sizes="${wide ? '(max-width: 1440px) 92vw, 82rem' : '(max-width: 699px) 92vw, 41rem'}" width="${w}" height="${h}" loading="lazy" decoding="async" alt="${alt}"><figcaption>${text}</figcaption></figure>`
 const shots = html`<div class="shots">
-<figure class="wide"><img src="/work/manhattan-sunset.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="Lower Manhattan at sunset seen from the East River, rendered in 3D"><figcaption>Lower Manhattan at sunset, built from real building heights.</figcaption></figure>
-<figure><img src="/work/manhattan-night.webp" width="1600" height="900" loading="lazy" decoding="async" alt="Manhattan at night with lit windows and moving traffic, rendered in 3D"><figcaption>Night, with live traffic.</figcaption></figure>
-<figure><img src="/work/manhattan-rain.webp" width="1600" height="900" loading="lazy" decoding="async" alt="Rain over Manhattan's lit towers, rendered in 3D"><figcaption>Rain over the Financial District.</figcaption></figure>
-</div><p class="credit">All three come straight from this site’s own engine. Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap contributors</a>. Earth imagery: NASA.</p>`
+${shot('coast-golden', 3840, 2160, 'A palm-lined seaside promenade in low golden sunlight, rendered in 3D', 'Golden hour on the promenade.', true)}
+${shot('coast-sunset', 2560, 1440, 'A red evening sky over the promenade and its flower beds, rendered in 3D', 'Sunset, with the sun where it really stands in July.')}
+${shot('coast-night', 2560, 1440, 'The promenade at dusk with a lit café and street lamps, rendered in 3D', 'After sunset, windows and street lamps take over.')}
+</div><p class="credit">All three are straight from the engine, with no retouching. Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap contributors</a>. Elevation: Mapzen, AWS Terrain Tiles. Earth, Moon and star imagery: NASA.</p>`
 
 const live = html`<section class="live" aria-labelledby="live-title" hidden>
 <h3 id="live-title">The server behind this page</h3><p>Its real status right now. The rack lights follow this load.</p>
@@ -65,8 +66,8 @@ const live = html`<section class="live" aria-labelledby="live-title" hidden>
 </section>`
 
 const domain = (d: Domain, i: number, telemetry: boolean) => html`<section class="domain" id="${d.id}" aria-labelledby="${d.id}-b">
-<div class="stage" data-stop="${i + 1}"><div class="stage-in"><div class="copy"><h2 id="${d.id}-b">${d.title}</h2><p>${d.lead}</p>
-</div>${d.id === 'servers' && telemetry ? live : ''}</div></div>
+<div class="stage${d.tour ? ' tour' : ''}" data-stop="${i + 1}"><div class="stage-in"><div class="copy"><h2 id="${d.id}-b">${d.title}</h2><p>${d.lead}</p>
+</div>${d.id === 'servers' && telemetry ? live : ''}</div>${d.tour?.map((t) => html`<div class="beat"><div class="copy"><h3>${t.title}</h3><p>${t.text}</p></div></div>`) ?? ''}</div>
 <div class="sheet"><div class="wrap">
 ${i === 0 ? shots : ''}
 <ul class="practices">${d.practices.map((p) => html`<li><h3>${p.title}</h3><p>${p.text}</p></li>`)}</ul>

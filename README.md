@@ -15,12 +15,14 @@ npm run admin -- ad    # admin hesabı (parola terminalde sorulur) → /admin
 | `server/content.ts` | Sitedeki bütün metinler |
 | `server/` | Fastify sunucusu, admin, haber okuma, canlı ölçüm, güvenlik başlıkları |
 | `web/engine/` | 3D motor: `index` sahne geçişi ve kalite, `sky` ışık ve hava, `common` ortak parçalar, `worlds/` altı sahne |
-| `scripts/world.mjs` | Gerçek şehir ve dünya verisini hazırlar → `public/world/` (`npm run world`) |
+| `web/coast/coast.js` | Fethiye kordon turu: CPIG motorunun derlenmiş hâli (CPIG deposu, `pnpm build:site`); verisi ve filmi `public/coast/` |
+| `scripts/world.mjs` | Dünya, Ay ve yıldız verisini hazırlar → `public/world/` (`npm run world`) |
 | `public/` | İkonlar ve açılış görselleri (`npm run icons`) |
 
 - **3D:** Three.js ile WebGPU, desteklenmiyorsa WebGL 2. Kalite cihaza göre seçilir ve kare hızına göre ayarlanır.
-  Denemek için `?quality=low|medium|high` ve `?renderer=webgl`. Manhattan için `?hour=22`, `?weather=rain`, `?view=x,y,z,hx,hy,hz`.
+  Denemek için `?quality=low|medium|high` ve `?renderer=webgl`. Kordon turunun başlangıç saati `?hour=19`.
+- **Kordon turu:** güçlü ekran kartında ayrı iş parçacığında canlı çalışır; diğer cihazlarda aynı turun filmi kaydırmayla ilerler.
 - **Veri:** SQLite (`DATA_DIR`, varsayılan `data/`). Haberlerin yalnızca başlığı, kısa tanıtımı ve bağlantısı saklanır.
 - **Ayarlar:** `SITE_URL`, `PORT`, `HOST`, `DATA_DIR`, `BEHIND_PROXY`, `NEWS_INTERVAL_MINUTES`.
 - **Yayın:** sunucuda `bash deploy.sh install`, sonra `bash deploy.sh update`. Bütün komutlar: `bash deploy.sh help`.
-- **Kaynaklar:** Şehir verisi © OpenStreetMap contributors (ODbL). Dünya görüntüleri NASA GIBS (Blue Marble, Black Marble).
+- **Kaynaklar:** Şehir verisi © OpenStreetMap contributors (ODbL), yükseklik Mapzen/AWS Terrain Tiles. Dünya NASA GIBS (Blue Marble, Black Marble, VIIRS), Ay ve Samanyolu NASA SVS.

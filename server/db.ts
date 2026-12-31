@@ -46,7 +46,7 @@ export const all = <T>(sql: string, ...args: any[]) => db.prepare(sql).all(...ar
 export const one = <T>(sql: string, ...args: any[]) => db.prepare(sql).get(...args) as T | undefined
 export const run = (sql: string, ...args: any[]) => db.prepare(sql).run(...args)
 
-const defaults: Record<string, string> = { telemetry: '1', news: '1', keepDays: '120', hour: '17.75', mist: '3' }
+const defaults: Record<string, string> = { telemetry: '1', news: '1', keepDays: '120', hour: '19.25', mist: '3' }
 export const setting = (key: string) =>
   one<{ value: string }>('SELECT value FROM setting WHERE key = ?', key)?.value ?? defaults[key] ?? ''
 export const setSetting = (key: string, value: string) =>

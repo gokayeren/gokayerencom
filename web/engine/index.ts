@@ -1,24 +1,28 @@
 // Sahne sistemi: sayfa kaydıkça duraklar arasında geçer, yalnızca gerekli sahneleri kurar ve hızı dengeler.
 import * as THREE from 'three/webgpu'
-import { float, mix, pass, positionGeometry, smoothstep, uniform, uv, vec3, vec4, screenUV, screenSize } from 'three/tsl'
+import { dot, float, fract, max, mix, pass, positionGeometry, renderOutput, screenCoordinate, screenSize, screenUV, smoothstep, time, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
+import { denoise } from 'three/addons/tsl/display/DenoiseNode.js'
 import { godrays } from 'three/addons/tsl/display/GodraysNode.js'
 import { sharpen } from 'three/addons/tsl/display/SharpenNode.js'
-import { cpuLoad, noise, ray, tiers, type Level, type Stop, type Tier, type World } from './common.ts'
+import { openCoast } from './coast.ts'
+import { cpuLoad, noise, ray, sizeFor, tiers, type Level, type Shot, type Stop, type Tier, type World } from './common.ts'
 import { bloomGain, wear } from './sky.ts'
 import { earth, earthStops } from './worlds/earth.ts'
-import { city, cityStop, type Weather } from './worlds/city.ts'
 import { mind, mindStop } from './worlds/mind.ts'
-import { port, portStop } from './worlds/port.ts'
+import { line, lineStop } from './worlds/line.ts'
 import { hall, hallStop } from './worlds/hall.ts'
 import { polar, polarStop } from './worlds/polar.ts'
 
 export type { Level }
-export type Look = { hour: number; mist: number; weather?: Weather; /** Şehre başka bir açıdan bakmak için: göz ve hedef */ view?: number[] }
+export type Look = { /** Sahil turunun başladığı saat */ hour: number; mist: number }
 export type Stats = { fps: number; triangles: number; draws: number; backend: string; scale: number; level: Level; world: string }
 
-const plan: [name: string, stop: Stop][] = [['earth', earthStops[0]], ['city', cityStop], ['mind', mindStop], ['port', portStop], ['hall', hallStop], ['polar', polarStop], ['earth', earthStops[1]]]
+// Sahil turunun kamerasını kendi motoru yönetir; burada yalnızca geçiş bulutunun rengi kullanılır.
+const still: Shot = { eye: [0, 0, 1], look: [0, 0, 0] }
+const coastStop: Stop = { from: still, rest: still, to: still, veil: '#e9b98d' }
+const plan: [name: string, stop: Stop][] = [['earth', earthStops[0]], ['coast', coastStop], ['mind', mindStop], ['line', lineStop], ['hall', hallStop], ['polar', polarStop], ['home', earthStops[1]]]
 const end = plan.length - 1
 const ease = (v: number) => v * v * (3 - 2 * v)
 
@@ -52,6 +56,10 @@ export class Engine {
   private a = new THREE.Vector3()
   private b = new THREE.Vector3()
   private veil = uniform(1)
+  /** Sahil turunun ilerlemesi, 0..1 */
+  private tour = 0
+  /** Üstteki sahne her yeri kaplıyorsa alttaki çizilmez */
+  private covered = false
   private veilColor = uniform(new THREE.Color())
   private curtain: THREE.Mesh
   private frameOutput: ((w: World) => THREE.RenderPipeline) | null = null
@@ -78,7 +86,7 @@ export class Engine {
     const renderer = new THREE.WebGPURenderer({ canvas, antialias: !tier.post, forceWebGL, powerPreference: 'high-performance' })
     await renderer.init()
     renderer.toneMapping = THREE.ACESFilmicToneMapping
-    renderer.toneMappingExposure = 1.05
+    renderer.toneMappingExposure = 1.12
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = THREE.PCFShadowMap
     renderer.info.autoReset = false
@@ -105,7 +113,7 @@ export class Engine {
         shade.radius.value = 1.6
         shade.scale.value = 1.25
         const reach = smoothstep(130, 40, p.getViewZNode().negate()).mul(clean)
-        rgb = sharpen(c, 0.4).rgb.mul(mix(float(1), shade.getTextureNode().r, reach))
+        rgb = sharpen(c, 0.4).rgb.mul(mix(float(1), (denoise(shade.getTextureNode() as any, { depth, camera } as any) as any).r, reach))
         if (w.rays && w.light?.castShadow) {
           const beams = godrays(depth as any, camera, w.light)
           beams.density.value = 0.35
@@ -115,7 +123,13 @@ export class Engine {
       }
       const line = new THREE.RenderPipeline(renderer)
       const vignette = smoothstep(1.1, 0.35, uv().sub(0.5).length()).mul(0.3).add(0.7)
-      line.outputNode = vec4(rgb.add(bloom(c, 1, 0.55, 0.9).rgb.mul(bloomGain)).mul(vignette), 1)
+      const lit = rgb.add(bloom(c, 1, 0.6, 0.85).rgb.mul(bloomGain)).mul(vignette)
+      // Renk düzeni: doygunluk ton eşlemeden önce artar, açık tonlar solmaz.
+      const rich = max(mix(vec3(dot(lit, vec3(0.2126, 0.7152, 0.0722))), lit, 1.2), 0)
+      // Ekran 8 bittir; yarım adımlık gürültü koyu geçişlerdeki bantları siler.
+      const grain = fract(fract(dot(screenCoordinate.xy.add(fract(time).mul(61)), vec2(0.06711056, 0.00583715))).mul(52.9829189)).sub(0.5).div(200)
+      line.outputColorTransform = false
+      line.outputNode = vec4(renderOutput(vec4(rich, 1)).rgb.add(grain), 1)
       return line
     }
   }
@@ -123,15 +137,30 @@ export class Engine {
   get backend() { return (this.renderer.backend as any).isWebGPUBackend ? 'WebGPU' : 'WebGL 2' }
 
   /** Sahneyi gerekiyorsa kurar ve gölgelendiricilerini sayfayı kilitlemeden derler. */
+  private async make(name: string): Promise<World> {
+    const { tier } = this
+    switch (name) {
+      case 'earth': return earth(tier, 0)
+      case 'home': return earth(tier, 1)
+      case 'mind': return mind(tier)
+      case 'line': return line(tier, this.renderer)
+      case 'hall': return hall(tier, this.renderer)
+      case 'polar': return polar(tier)
+    }
+    const w: World = { scene: new THREE.Scene(), mood: { zenith: '#000', horizon: '#000', glow: '#000', light: '#fff', power: 0, fill: '#000', ground: '#000', ambient: 0, fog: 0, thin: 0, sun: [0, 0], bloom: 0, night: 0 }, light: null }
+    w.coast = openCoast({ tier, beside: this.canvas, at: this.tour, start: this.setup.hour })
+    w.coast.show(0)
+    w.dispose = () => w.coast?.dispose()
+    return w
+  }
   private need(i: number) {
     const name = plan[Math.min(end, Math.max(0, i))][0]
     let job = this.building.get(name)
     if (!job) {
       job = (async () => {
-        const { tier, setup } = this
-        const w = name === 'earth' ? await earth(tier) : name === 'city' ? await city(tier, setup.hour, setup.weather) : name === 'mind' ? mind(tier) : name === 'port' ? port(tier) : name === 'hall' ? hall(tier) : polar(tier)
-        if (this.lost) return w
-        await this.renderer.compileAsync(w.scene, this.camera)
+        const w = await this.make(name)
+        if (this.lost) { w.dispose?.(); return w }
+        if (!w.coast) await this.renderer.compileAsync(w.scene, this.camera)
         this.worlds.set(name, w)
         if (!this.running) this.redraw()
         return w
@@ -151,6 +180,7 @@ export class Engine {
   }
   private drop(w: World) {
     this.pipelines.get(w)?.dispose(); this.pipelines.delete(w)
+    w.dispose?.()
     w.scene.traverse((o: any) => {
       if (o === this.curtain) return
       o.geometry?.dispose(); o.shadow?.dispose?.()
@@ -161,11 +191,13 @@ export class Engine {
 
   /** Bölüm konumu: tam sayılar duraklardır, aradakiler geçiştir. */
   travel(s: number) { this.goal = Math.min(end, Math.max(0, s)); if (this.still) this.redraw() }
+  /** Sahil bölümü içindeki kaydırma, 0..1 */
+  walk(p: number) { this.tour = Math.min(1, Math.max(0, p)); if (this.still) this.redraw() }
   jump(s: number) { this.goal = this.at = s; this.redraw() }
   setLoad(n: number) { cpuLoad.value += (n - cpuLoad.value) * 0.5 }
   /** Sahne içerikle örtülüyken kare hızı düşürülür. */
   setIdle(v: boolean) { this.idle = v }
-  point(x: number, y: number) { this.mouse.set(x, y) }
+  point(x: number, y: number) { this.mouse.set(x, y); if (this.current === 'coast') this.worlds.get('coast')?.coast?.point(x, y) }
   leave() { this.mouse.set(0, 0) }
   private redraw() {
     if (this.running) return
@@ -183,11 +215,12 @@ export class Engine {
     this.camera.fov = r < 0.8 ? 60 : r < 1.3 ? 52 : 46
     // Yazı geniş ekranda solda, telefonda altta durur; görüntü merkezi boş kalan tarafa kaydırılır.
     this.camera.setViewOffset(w, h, r < 0.8 ? 0 : -w * Math.min(0.17, (r - 0.8) * 0.2), r < 0.8 ? h * 0.15 : h * 0.02, w, h)
+    this.worlds.get('coast')?.coast?.resize(w, h)
     this.redraw()
   }
   /** Çizim çözünürlüğü. Ekranın kendi çözünürlüğü (1) korunur; altına yalnızca en hafif seviyede inilir. */
   private ratio() { return Math.max(this.full * this.scale, this.floor) }
-  private get full() { return Math.min(Math.max(devicePixelRatio, this.tier.over), this.tier.dpr) }
+  private get full() { return sizeFor(this.tier, this.canvas.clientWidth || innerWidth, this.canvas.clientHeight || innerHeight) }
   private get floor() { return this.tier.level === 'low' ? 0.8 : Math.min(1, this.full) }
 
   start() {
@@ -198,17 +231,16 @@ export class Engine {
     this.plan()
     this.renderer.setAnimationLoop((now: number) => this.frame(now))
   }
-  stop() { this.running = false; this.renderer.setAnimationLoop(null) }
+  stop() { this.worlds.get('coast')?.coast?.run(false); this.running = false; this.renderer.setAnimationLoop(null) }
 
   private place(s: number, t: number) {
     const i = Math.round(s), k = (s - i) * 2
     const [name, stop] = plan[i]
     const world = this.worlds.get(name)
     // Duraktan ayrılırken hızlanan, varırken yavaşlayan tek hareket.
-    const side = k < 0 ? stop.from : stop.to, view = name === 'city' && this.setup.view, w = k * k * Math.min(1, 0.55 + Math.abs(k) * 0.45)
+    const side = k < 0 ? stop.from : stop.to, w = k * k * Math.min(1, 0.55 + Math.abs(k) * 0.45)
     this.eye.set(...stop.rest.eye).lerp(this.a.set(...side.eye), w)
     this.look.set(...stop.rest.look).lerp(this.b.set(...side.look), w)
-    if (view) { this.eye.fromArray(view); this.look.fromArray(view, 3) }
     const narrow = this.camera.aspect < 0.8, line = this.a.copy(this.look).sub(this.eye), dist = line.length()
     if (narrow) this.eye.addScaledVector(line, -(stop.back ?? 0.25) * (1 - Math.abs(k)))
     // İmleç ve zaman kamerayı uzaklıkla orantılı, çok hafif oynatır.
@@ -225,6 +257,11 @@ export class Engine {
     this.veilColor.value.set(stop.veil).lerp(TMP.set(other.veil), Math.abs(k) * 0.5)
     this.curtain.visible = this.veil.value > 0.001
     if (world && this.current !== name) { this.current = name; world.scene.add(this.curtain); wear(world.mood, this.setup.mist / 3); this.settle = 2; if (this.running) this.plan() }
+    const coast = this.worlds.get('coast')?.coast, seen = world?.coast ? 1 - this.veil.value : 0
+    this.covered = seen >= 1
+    if (coast) { coast.show(seen); coast.travel(this.tour); coast.run(seen > 0 && this.running && !this.idle) }
+    // Sahil kendi yüzeyinde açılır; altında yalnızca bulut kalır.
+    if (world?.coast) { this.veil.value = 1; this.curtain.visible = true }
     if (!world) return
     world.scene.getObjectByName('dome')?.position.copy(this.eye)
     world.update?.(t)
@@ -243,7 +280,8 @@ export class Engine {
     this.lean.lerp(this.mouse, 1 - Math.exp(-dt * 3))
     if (!this.worlds.has(plan[Math.round(this.at)][0])) void this.need(Math.round(this.at))
     this.place(this.at, now / 1000)
-    this.render()
+    if (this.current === 'coast') this.worlds.get('coast')?.coast?.frame(dt)
+    if (!this.covered) this.render()
     this.measure(now)
   }
   private render() {
@@ -262,12 +300,12 @@ export class Engine {
     const span = now - this.since
     if (span < 1000) return
     const fps = (this.frames * 1000) / span
-    const info = this.renderer.info.render
-    this.onStats?.({ fps, triangles: info.triangles, draws: info.drawCalls, backend: this.backend, scale: this.scale, level: this.tier.level, world: this.current })
+    const info = this.renderer.info.render, live = this.current === 'coast' ? this.worlds.get('coast')?.coast : undefined
+    this.onStats?.({ fps: live?.fps || fps, triangles: info.triangles, draws: info.drawCalls, backend: this.backend, scale: this.scale, level: this.tier.level, world: live && !live.live ? 'coast film' : this.current })
     this.frames = 0
     this.since = now
     // Sahne yeni açıldıysa ya da başka sahne derleniyorsa ölçüm sayılmaz.
-    if (this.idle || this.building.size > this.worlds.size) return
+    if (this.idle || live || this.building.size > this.worlds.size) return
     if (this.settle > 0) { this.settle--; return }
     this.slow = fps < (this.tier.level === 'low' ? 30 : 45) ? this.slow + 1 : 0
     this.fast = fps > 57 ? this.fast + 1 : 0

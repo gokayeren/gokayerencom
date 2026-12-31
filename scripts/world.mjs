@@ -1,121 +1,105 @@
-// Gerçek dünya verisini sahneye çevirir: OpenStreetMap binaları, kıyı ve yollar; NASA gündüz ve gece görüntüleri.
-// Ham veri .cache/world altında tutulur; eksikse indirilir. Çıktı: public/world/
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+// Dünya sahnesinin gerçek verisini hazırlar: NASA gündüz, gece ve uydu bulutu görüntüleri, yükseklik, Ay ve Samanyolu.
+// Ham veri .cache/world altında tutulur; eksikse indirilir. Çıktı: public/world/ (npm run world)
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import sharp from 'sharp'
+import { FloatType } from 'three'
+import { EXRLoader } from 'three/addons/loaders/EXRLoader.js'
 
-const raw = '.cache/world/', out = 'public/world/'
+sharp.cache(false)
+const raw = '.cache/world/v2/', out = 'public/world/'
 mkdirSync(raw, { recursive: true }); mkdirSync(out, { recursive: true })
-const near = '40.6995,-74.0205,40.7185,-73.9965'
-const queries = {
-  b: `(way["building"](${near});way["building:part"](${near}););out tags geom;`,
-  l: `(way["leisure"="park"](${near});way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified)$"](${near}););out tags geom;`,
-  far: `way["building"]["height"~"^([6-9][0-9]|[1-9][0-9][0-9])"](40.688,-74.055,40.768,-73.955);out tags geom;`,
-  coast: `way["natural"="coastline"](40.655,-74.08,40.785,-73.93);out geom;`,
+const gibs = 'https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&SRS=EPSG:4326&WIDTH=4096&HEIGHT=4096&FORMAT=image/jpeg&LAYERS='
+const svs = 'https://svs.gsfc.nasa.gov/vis/a000000/'
+// Aynı haftanın üç günü: uydu izlerinin arasında kalan boşluk ve güneş parlaması günden güne yer değiştirir.
+const days = ['2023-09-21', '2023-09-22', '2023-09-24']
+const files = [['stars.exr', `${svs}a004800/a004851/milkyway_2020_4k.exr`], ['moon.jpg', `${svs}a004700/a004720/lroc_color_2k.jpg`]]
+for (const i of [0, 1]) {
+  const box = `&BBOX=${i * 180 - 180},-90,${i * 180},90`
+  files.push([`day-${i}.jpg`, `${gibs}BlueMarble_ShadedRelief_Bathymetry${box}`], [`night-${i}.jpg`, `${gibs}VIIRS_Black_Marble${box}&TIME=2016-01-01`])
+  for (const d of days) files.push([`sky-${d}-${i}.jpg`, `${gibs}VIIRS_SNPP_CorrectedReflectance_TrueColor${box}&TIME=${d}`])
 }
-const gibs = 'https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&CRS=EPSG:4326&BBOX=-90,-180,90,180&WIDTH=4096&HEIGHT=2048&FORMAT=image/jpeg&LAYERS='
-const get = async (file, url, body) => {
-  if (existsSync(raw + file)) return
-  const r = await fetch(url, body && { method: 'POST', body: new URLSearchParams({ data: `[out:json][timeout:80];${body}` }) })
-  if (!r.ok) throw new Error(`${file}: ${r.status}`)
-  writeFileSync(raw + file, Buffer.from(await r.arrayBuffer()))
-}
-await Promise.all([
-  ...Object.entries(queries).map(([k, q]) => get(`${k}.json`, 'https://overpass-api.de/api/interpreter', q)),
-  get('day.jpg', `${gibs}BlueMarble_ShadedRelief_Bathymetry`), get('night.jpg', `${gibs}VIIRS_Black_Marble&TIME=2016-01-01`),
-])
-const read = (k) => JSON.parse(readFileSync(`${raw}${k}.json`, 'utf8')).elements
-
-// Metre cinsinden yerel düzlem: x doğu, z güney.
-const lat0 = 40.709, lon0 = -74.0085, kx = 111320 * Math.cos(lat0 * Math.PI / 180), kz = 110950
-const pt = (g) => [(g.lon - lon0) * kx, -(g.lat - lat0) * kz]
-const area = (r) => r.reduce((a, p, i) => { const q = r[(i + 1) % r.length]; return a + p[0] * q[1] - q[0] * p[1] }, 0) / 2
-const center = (r) => [r.reduce((a, p) => a + p[0], 0) / r.length, r.reduce((a, p) => a + p[1], 0) / r.length]
-const inside = ([x, y], r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c }
-const simplify = (r, tol) => {
-  for (let done = false; !done && r.length > 3;) {
-    done = true
-    for (let i = 0; i < r.length && r.length > 3; i++) {
-      const a = r[(i + r.length - 1) % r.length], b = r[i], c = r[(i + 1) % r.length]
-      const len = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1
-      if (Math.abs((c[0] - a[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (c[1] - a[1])) / len < tol) { r.splice(i, 1); done = false; i-- }
-    }
+for (let x = 0; x < 16; x++) for (let y = 0; y < 16; y++) files.push([`t-${x}-${y}.png`, `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/4/${x}/${y}.png`])
+const missing = files.filter(([f]) => !existsSync(raw + f))
+await Promise.all(Array.from({ length: 8 }, async () => {
+  for (let j; (j = missing.pop());) {
+    const r = await fetch(j[1])
+    if (!r.ok) throw new Error(`${j[0]}: ${r.status}`)
+    writeFileSync(raw + j[0], Buffer.from(await r.arrayBuffer()))
   }
-  return r
-}
-const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0 }
-const building = (e, tol) => {
-  const t = e.tags, ring = e.geometry.slice(0, -1).map(pt)
-  const height = num(t.height) || num(t['building:levels']) * 3.6 || 12
-  const peak = ['pyramidal', 'dome', 'hipped', 'round'].includes(t['roof:shape']) ? num(t['roof:height']) || Math.min(8, height * 0.2) : 0
-  if (ring.length < 3) return null
-  const r = simplify(ring, tol)
-  if (area(r) > 0) r.reverse()
-  return { ring: r, area: Math.abs(area(r)), at: center(r), min: num(t.min_height) || num(t['building:min_level']) * 3.6, height, peak: Math.min(peak, height) }
-}
-const skip = new Set(['construction', 'proposed', 'roof', 'no'])
-const els = read('b')
-const parts = els.filter((e) => e.tags['building:part'] && e.tags['building:part'] !== 'no' && !e.tags.building).map((e) => building(e, 0.5)).filter(Boolean)
-const shells = els.filter((e) => e.tags.building && !skip.has(e.tags.building)).map((e) => building(e, 0.6)).filter(Boolean)
-// OpenStreetMap kuralı: parçaları çizilmiş binanın dış hattı ayrıca çizilmez.
-const whole = shells.filter((b) => parts.reduce((a, p) => a + (inside(p.at, b.ring) ? p.area : 0), 0) < b.area * 0.5)
-const seen = (p) => p[0] > -1013 && p[0] < 1013 && p[1] > -1055 && p[1] < 1055
-const far = read('far').filter((e) => !skip.has(e.tags.building)).map((e) => building(e, 2.5)).filter((b) => b && !seen(b.at))
-const list = [...whole, ...parts, ...far].filter((b) => b.height - b.min > 1.5 && b.area > 12)
-const data = []
-for (const b of list) {
-  // Çevre yapıların ortalama yüksekliği: sokak dibinin ne kadar ışık aldığı önceden hesaplanır.
-  let sum = 0, n = 0
-  for (const o of list) { const d = Math.hypot(o.at[0] - b.at[0], o.at[1] - b.at[1]); if (o !== b && d < 70 && o.min < 5) { sum += o.height; n++ } }
-  const q = (v) => Math.round(v * 4)
-  data.push(b.ring.length, q(b.min), q(b.height), q(b.peak), Math.round(n ? sum / n : 0), far.includes(b) ? 1 : 0, ...b.ring.flat().map(q))
-}
-writeFileSync(`${out}city.bin`, Buffer.from(Int16Array.from(data).buffer))
+}))
 
-const land = read('l')
-const roads = land.filter((e) => e.tags.highway && !e.tags.tunnel && !e.tags.bridge)
-const width = { motorway: 20, trunk: 20, primary: 16, secondary: 13, tertiary: 11 }
-const segs = []
-for (const e of roads) { const g = e.geometry.map(pt); for (let i = 1; i < g.length; i++) if (Math.hypot(g[i][0] - g[i - 1][0], g[i][1] - g[i - 1][1]) > 12 && seen(g[i])) segs.push(...[...g[i - 1], ...g[i]].map((v) => Math.round(v * 4))) }
-writeFileSync(`${out}roads.bin`, Buffer.from(Int16Array.from(segs).buffer))
-
-/** Kıyı çizgisini çizer, bilinen bir deniz noktasından doldurur; kalan yer karadır. */
-const coast = read('coast')
-const layer = async (px, size, cx, cz, body) => {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="${cx - size / 2} ${cz - size / 2} ${size} ${size}">${body}</svg>`
-  return sharp(Buffer.from(svg)).resize(px, px).extractChannel('alpha').raw().toBuffer()
+const W = 8192, H = 4096, N = W * H
+const clamp = (v) => (v < 0 ? 0 : v > 255 ? 255 : v)
+/** İki yarım küre görüntüsünü 8192×4096 tek haritaya birleştirir. */
+const join = async (name) => {
+  const halves = await Promise.all([0, 1].map((i) => sharp(`${raw}${name}-${i}.jpg`).removeAlpha().raw().toBuffer()))
+  const a = Buffer.allocUnsafe(N * 3)
+  for (let y = 0; y < H; y++) for (const i of [0, 1]) halves[i].copy(a, (y * W + i * 4096) * 3, y * 4096 * 3, (y + 1) * 4096 * 3)
+  return a
 }
-const path = (e) => e.geometry.map(pt).map((p) => p.map((v) => v.toFixed(1)).join(' ')).join('L')
-const mask = async (px, size, cx, cz, seeds) => {
-  const line = await layer(px, size, cx, cz, coast.map((e) => `<path d="M${path(e)}" fill="none" stroke="#fff" stroke-width="${size / px * 1.6}"/>`).join(''))
-  const sea = new Uint8Array(px * px), stack = seeds.map(([x, z]) => Math.round((z - cz + size / 2) / size * px) * px + Math.round((x - cx + size / 2) / size * px))
-  while (stack.length) {
-    const i = stack.pop()
-    if (sea[i] || line[i] > 90) continue
-    sea[i] = 1
-    const x = i % px
-    if (x) stack.push(i - 1); if (x < px - 1) stack.push(i + 1); if (i >= px) stack.push(i - px); if (i < px * (px - 1)) stack.push(i + px)
+const sizes = [[8192, '-8k'], [4096, '-4k'], [2048, '-2k']]
+const save = (data, channels, name, quality) => Promise.all(sizes.map(([w, tag]) =>
+  sharp(data, { raw: { width: W, height: H, channels }, limitInputPixels: false }).resize(w, w / 2, { kernel: 'lanczos3' }).webp({ quality, smartSubsample: true, effort: 4 }).toFile(`${out}${name}${tag}.webp`)))
+
+const day = await join('day')
+// Bulut: yerin kendi parlaklığının ve renginin üstünde kalan beyazlık.
+const views = await Promise.all(days.map((d) => join(`sky-${d}`)))
+const cloud = Buffer.allocUnsafe(N)
+for (let i = 0, j = 0; i < N; i++, j += 3) {
+  const floor = Math.max(Math.min(day[j], day[j + 1], day[j + 2]) * 0.72, 22)
+  let first = -1, sum = 0, n = 0
+  for (const s of views) {
+    const r = s[j], g = s[j + 1], b = s[j + 2]
+    // Eksik uydu şeridi tam siyahtır; öteki gün doldurur.
+    if (r + g + b < 6) continue
+    const low = Math.min(r, g, b), v = Math.max(0, low - floor - (Math.max(r, g, b) - low) * 1.1)
+    if (first < 0) first = v; else { sum += v; n++ }
   }
-  return sea.map((v) => (v ? 0 : 255))
+  const v = first < 0 ? 0 : Math.max(first, n ? (sum / n) * 0.35 : 0)
+  cloud[i] = clamp((v - 16) * 1.42)
 }
-const px = 2048, size = 2600
-const [ground, road, park, wide] = await Promise.all([
-  mask(px, size, 0, 0, [[-1200, 1200]]),
-  layer(px, size, 0, 0, roads.map((e) => `<path d="M${path(e)}" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="${width[e.tags.highway] ?? 9}"/>`).join('')),
-  layer(px, size, 0, 0, land.filter((e) => e.tags.leisure).map((e) => `<path d="M${path(e)}Z" fill="#fff"/>`).join('')),
-  mask(1024, 12000, 0, -1000, [[-1200, 1200], [900, 700]]),
-])
-const rgb = Buffer.alloc(px * px * 3)
-for (let i = 0; i < px * px; i++) { rgb[i * 3] = ground[i]; rgb[i * 3 + 1] = road[i]; rgb[i * 3 + 2] = park[i] }
-await sharp(rgb, { raw: { width: px, height: px, channels: 3 } }).webp({ quality: 80, smartSubsample: true }).toFile(`${out}ground.webp`)
-await sharp(Buffer.from(wide), { raw: { width: 1024, height: 1024, channels: 1 } }).webp({ quality: 80 }).toFile(`${out}coast.webp`)
+views.length = 0
+// Kutuplarda uydu görüntüsü yoktur; örtü kenara doğru söner.
+for (let y = 0; y < H; y++) {
+  const lat = Math.abs(90 - (y / H) * 180), k = lat > 72 ? Math.max(0, 1 - (lat - 72) / 9) : 1
+  if (k < 1) for (let x = 0; x < W; x++) cloud[y * W + x] *= k
+}
 
-// Dünya: gece görüntüsünden yalnızca şehir ışıkları alınır, mavi zemin atılır.
-for (const [w, tag] of [[4096, ''], [2048, '-small']]) {
-  await sharp(`${raw}day.jpg`).resize(w).webp({ quality: 78 }).toFile(`${out}day${tag}.webp`)
-  const { data: n, info } = await sharp(`${raw}night.jpg`).resize(w).raw().toBuffer({ resolveWithObject: true })
-  const light = Buffer.alloc(info.width * info.height)
-  for (let i = 0; i < light.length; i++) light[i] = Math.max(0, Math.min(255, (n[i * 3] - n[i * 3 + 2] * 0.72 - 14) * 2.6))
-  await sharp(light, { raw: { width: info.width, height: info.height, channels: 1 } }).webp({ quality: 80 }).toFile(`${out}night${tag}.webp`)
+// Yükseklik: web merkatör karolarından enlem-boylam ızgarasına. Karekök eğrisi alçak araziye de ayrıntı bırakır.
+const M = 4096, merc = new Float32Array(M * M)
+await Promise.all(Array.from({ length: 256 }, async (_, k) => {
+  const tx = k % 16, ty = k >> 4
+  const { data, info } = await sharp(`${raw}t-${tx}-${ty}.png`).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+    const o = (y * 256 + x) * info.channels
+    merc[(ty * 256 + y) * M + tx * 256 + x] = data[o] * 256 + data[o + 1] + data[o + 2] / 256 - 32768
+  }
+}))
+const height = Buffer.allocUnsafe(N)
+for (let y = 0; y < H; y++) {
+  const lat = Math.max(-85, Math.min(85, 90 - ((y + 0.5) / H) * 180)) * Math.PI / 180
+  const fy = Math.min(M - 1.001, Math.max(0, (0.5 - Math.log(Math.tan(Math.PI / 4 + lat / 2)) / (2 * Math.PI)) * M - 0.5)), y0 = fy | 0, v = fy - y0
+  for (let x = 0; x < W; x++) {
+    const fx = (x + 0.5) / 2 - 0.5, x0 = Math.floor(fx), u = fx - x0, p = (x0 + M) % M, q = (x0 + 1) % M
+    const h = (merc[y0 * M + p] * (1 - u) + merc[y0 * M + q] * u) * (1 - v) + (merc[(y0 + 1) * M + p] * (1 - u) + merc[(y0 + 1) * M + q] * u) * v
+    height[y * W + x] = h <= 0 ? 0 : clamp(Math.sqrt(h / 7000) * 255)
+  }
 }
-console.log(`${whole.length} bina, ${parts.length} parça, ${far.length} ufuk binası, ${segs.length / 4} yol parçası`)
-for (const f of ['city.bin', 'roads.bin', 'ground.webp', 'coast.webp', 'day.webp', 'night.webp', 'day-small.webp', 'night-small.webp']) console.log(f, statSync(out + f).size)
+// Gece görüntüsünden yalnızca şehir ışıkları alınır, mavi zemin atılır.
+const dark = await join('night'), night = Buffer.allocUnsafe(N)
+for (let i = 0; i < N; i++) night[i] = clamp((dark[i * 3] - dark[i * 3 + 2] * 0.72 - 14) * 2.6)
+
+await save(day, 3, 'day', 82)
+await save(cloud, 1, 'cloud', 80)
+await save(night, 1, 'night', 82)
+await save(height, 1, 'height', 84)
+
+// Samanyolu: geniş aralıklı görüntü, koyu tonları koruyan karekök eğrisiyle 8 bite iner.
+const file = readFileSync(`${raw}stars.exr`)
+const exr = new EXRLoader().setDataType(FloatType).parse(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength))
+const w0 = exr.width, h0 = exr.height, ch = exr.data.length / (w0 * h0), sky = Buffer.allocUnsafe(w0 * h0 * 3)
+for (let y = 0; y < h0; y++) for (let x = 0; x < w0; x++) for (let k = 0; k < 3; k++)
+  sky[((h0 - 1 - y) * w0 + x) * 3 + k] = clamp(Math.sqrt(Math.max(0, exr.data[(y * w0 + x) * ch + k])) * 255)
+for (const [w, tag] of [[4096, '-4k'], [2048, '-2k']]) await sharp(sky, { raw: { width: w0, height: h0, channels: 3 } }).resize(w).webp({ quality: 84, smartSubsample: true }).toFile(`${out}stars${tag}.webp`)
+await sharp(`${raw}moon.jpg`).webp({ quality: 88 }).toFile(`${out}moon.webp`)
+for (const f of readdirSync(out)) console.log(f, Math.round(statSync(out + f).size / 1024), 'KB')

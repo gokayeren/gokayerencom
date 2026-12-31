@@ -3,7 +3,7 @@
 
 export type Item = { title: string; text: string }
 export type System = Item & { stack: string[] }
-export type Domain = { id: string; nav: string; title: string; lead: string; practices: Item[]; systems: System[]; standards: string[] }
+export type Domain = { id: string; nav: string; title: string; lead: string; /** Sahne içinde ilerledikçe okunan duraklar */ tour?: Item[]; practices: Item[]; systems: System[]; standards: string[] }
 
 export const site = {
   name: 'gokayeren.com',
@@ -15,21 +15,26 @@ export const site = {
 
 export const hero = {
   title: 'Real-time 3D, AI and automation.',
-  lead: 'From game worlds to secure servers, built end to end.',
+  lead: 'I build game worlds, smart tools and the servers they run on.',
 }
 
 export const domains: Domain[] = [
   {
     id: 'engine', nav: '3D engine', title: '3D graphics engine',
-    lead: 'Games and live 3D worlds that run in the browser.',
+    lead: 'This is CPIG, a game world I am building. Scroll to walk the promenade.',
+    tour: [
+      { title: 'A real place', text: 'The seafront of Fethiye, Turkey. Streets, 640 buildings and the hills come from map and elevation data, one metre to one metre.' },
+      { title: 'A living street', text: 'People stroll, sit and cycle. Cats, gulls and boats have their own routines.' },
+      { title: 'A real sun', text: 'The sun follows its true path for the date and place. Time passes as you walk.' },
+    ],
     practices: [
-      { title: 'Light and atmosphere', text: 'Real sun position, shadows, fog and clouds.' },
-      { title: 'High speed', text: 'Only what you see is drawn. Distant objects get simpler.' },
-      { title: 'Real-world data', text: 'True-to-scale scenes built from map and elevation data.' },
-      { title: 'Live content', text: 'Streams play inside the scene. Characters react to sound.' },
+      { title: 'Light and atmosphere', text: 'True sun position, soft shadows, haze and clouds that catch the light.' },
+      { title: 'High speed', text: 'Only what the camera can see is drawn, so detail goes where you look.' },
+      { title: 'Real-world data', text: 'Places are rebuilt to scale from maps, terrain and satellite images.' },
+      { title: 'Live content', text: 'Screens inside the world play live streams. Characters react to sound.' },
     ],
     systems: [
-      { title: 'CPIG', text: 'A 3D game world in development. A coastal city at its real size, with people, sea and weather.', stack: ['Three.js', 'TypeScript', 'OpenStreetMap'] },
+      { title: 'CPIG', text: 'The seaside game world above, in development. It has seasons, weather, a full day and night, and screens that play live streams.', stack: ['Three.js', 'TypeScript', 'OpenStreetMap'] },
       { title: 'Live stage character', text: 'A 3D character that listens to music and moves to the beat. Outputs up to 4K.', stack: ['WebGL', 'Web Audio', 'OBS'] },
     ],
     standards: ['WebGPU', 'WebGL 2', 'PBR'],
@@ -52,7 +57,7 @@ export const domains: Domain[] = [
   },
   {
     id: 'automation', nav: 'Automation', title: 'API and workflow automation',
-    lead: 'Systems that take over repetitive work and show every step live.',
+    lead: 'Every job is picked up, checked and passed on. None is lost, none runs twice.',
     practices: [
       { title: 'Real-time data', text: 'Changes appear on screen the moment they happen.' },
       { title: 'Reliable delivery', text: 'Retries after errors and never does the same job twice.' },

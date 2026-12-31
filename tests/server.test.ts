@@ -50,7 +50,7 @@ test('bilinmeyen adres 404 verir, dizine girmez ve dosya sızdırmaz', async () 
 test('manifest, robots, site haritası, akış, güvenlik ve çevrimdışı uçları çalışır', async () => {
   const m = (await app.inject('/manifest.webmanifest')).json()
   for (const i of m.icons) assert.equal((await app.inject(i.src)).statusCode, 200, i.src)
-  for (const u of ['/favicon.ico', '/favicon.svg', '/apple-touch-icon.png', '/og.jpg', '/scene.webp', '/scene-narrow.webp', '/work/manhattan-sunset.webp', '/offline', '/health', '/privacy'])
+  for (const u of ['/favicon.ico', '/favicon.svg', '/apple-touch-icon.png', '/og.jpg', '/scene.webp', '/scene-narrow.webp', '/work/coast-golden.webp', '/coast/tour-wide.mp4', '/coast/scene.json', '/world/day-4k.webp', '/offline', '/health', '/privacy'])
     assert.equal((await app.inject(u)).statusCode, 200, u)
   assert.match((await app.inject('/robots.txt')).body, /Disallow: \/admin/)
   assert.match((await app.inject('/sitemap.xml')).body, /<loc>http:\/\/localhost:5999\/news<\/loc>/)
@@ -80,7 +80,7 @@ test('yazı eklenir, kaçışlanarak yayınlanır, taslağa alınır ve silinir'
   assert.equal(one('SELECT 1 FROM entry WHERE id = ?', Number(id)), undefined)
 })
 test('sahne saati ve sisi admin ayarından gelir, geçersiz değer yazılmaz', async () => {
-  assert.match((await app.inject('/')).body, /data-hour="17.75" data-mist="3"/)
+  assert.match((await app.inject('/')).body, /data-hour="19.25" data-mist="3"/)
   const { cookie } = await enter()
   const csrf = await csrfOf(cookie)
   await send('/admin/settings', { csrf, hour: '06:30', mist: '1.5', keepDays: '120', telemetry: 'on' }, { cookie })
