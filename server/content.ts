@@ -29,7 +29,7 @@ export const domains: Domain[] = [
       { title: 'Live content', text: 'Streams play inside the scene. Characters react to sound.' },
     ],
     systems: [
-      { title: 'CPIG', text: 'A 3D game world in development. The Fethiye seafront at its real size, with people, sea and weather.', stack: ['Three.js', 'TypeScript', 'OpenStreetMap'] },
+      { title: 'CPIG', text: 'A 3D game world in development. A coastal city at its real size, with people, sea and weather.', stack: ['Three.js', 'TypeScript', 'OpenStreetMap'] },
       { title: 'Live stage character', text: 'A 3D character that listens to music and moves to the beat. Outputs up to 4K.', stack: ['WebGL', 'Web Audio', 'OBS'] },
     ],
     standards: ['WebGPU', 'WebGL 2', 'PBR'],

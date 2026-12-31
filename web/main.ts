@@ -48,7 +48,7 @@ function startScene(canvas: HTMLCanvasElement) {
   measure()
 
   const { hour, mist } = canvas.parentElement!.dataset
-  const look = { hour: hour ? Number(hour) : null, mist: Number(mist) }
+  const look = { hour: Number(query.get('hour') ?? hour), mist: Number(mist), weather: query.get('weather') === 'rain' ? 'rain' as const : 'clear' as const, view: query.get('view')?.split(',').map(Number) }
   const levels: Level[] = ['low', 'medium', 'high']
   const guess = (): Level => {
     const asked = query.get('quality') as Level
@@ -76,7 +76,7 @@ function startScene(canvas: HTMLCanvasElement) {
   const boot = async (level: Level): Promise<void> => {
     const { Engine } = await import('./engine/index.ts')
     let e: Engine
-    try { e = await Engine.create(canvas, level, look, still, webgl) } catch (error) {
+    try { e = await Engine.create(canvas, level, look, still, position(), webgl) } catch (error) {
       if (webgl) { console.warn('3D scene unavailable', error); return }
       webgl = true
       return reboot(level)

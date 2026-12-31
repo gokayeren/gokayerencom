@@ -8,3 +8,4 @@ npm_letsencrypt/
 .DS_Store
 .vscode/
 .idea/
+.cache/

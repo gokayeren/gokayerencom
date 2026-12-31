@@ -9,7 +9,7 @@ const precompress = (): Plugin => ({
   closeBundle() {
     const dir = join(import.meta.dirname, 'dist')
     for (const f of readdirSync(dir, { recursive: true }) as string[]) {
-      if (!/\.(js|css|svg)$/.test(f)) continue
+      if (!/\.(js|css|svg|bin)$/.test(f)) continue
       const body = readFileSync(join(dir, f))
       writeFileSync(join(dir, `${f}.br`), brotliCompressSync(body))
       writeFileSync(join(dir, `${f}.gz`), gzipSync(body, { level: 9 }))

@@ -1,107 +1,130 @@
+// Gökyüzü, sis ve ışık. Her sahnenin kendi havası vardır; aynı anda yalnızca biri çizilir.
 import * as THREE from 'three/webgpu'
 import {
-  cameraPosition, color, float, fog, Fn, hash, max, mix, mx_noise_float, normalize, output, positionWorld,
-  positionLocal, pow, select, smoothstep, time, uniform, vec2, vec3, vec4, fwidth, abs, fract, min, normalWorld, step, floor,
+  cameraPosition, float, floor, fog, Fn, fract, hash, Loop, max, mix, normalize, positionLocal, positionWorld, pow, screenCoordinate, smoothstep, step, time, uniform, vec2, vec3, abs,
 } from 'three/tsl'
+import { noise, type Tier } from './common.ts'
 
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t
-type Key = { h: number; zenith: string; horizon: string; glow: string; light: string; power: number; fill: number }
-// Güneş yüksekliğine göre renkler. Geceleyin aynı yön ışığı aya dönüşür.
-const keys: Key[] = [
-  { h: -18, zenith: '#04090f', horizon: '#0d222c', glow: '#16323c', light: '#9fc4d8', power: 2.6, fill: 0.3 },
-  { h: -7, zenith: '#07131d', horizon: '#24424c', glow: '#6b4c4a', light: '#a9c6d4', power: 2.2, fill: 0.4 },
-  { h: 1, zenith: '#12303f', horizon: '#8a5a4c', glow: '#ff7a3d', light: '#ff8a4c', power: 4.2, fill: 1.5 },
-  { h: 10, zenith: '#1b5f7d', horizon: '#b4917a', glow: '#ff9a4a', light: '#ffb878', power: 8, fill: 1.5 },
-  { h: 32, zenith: '#2f6f92', horizon: '#bcd3d6', glow: '#fff0d2', light: '#fff1dc', power: 5, fill: 1.8 },
-]
+export type Mood = {
+  zenith: string; horizon: string; glow: string
+  light: string; power: number
+  /** Gölgeleri dolduran gökyüzü ışığı */ fill: string; ground: string; ambient: number
+  /** Sisin yoğunluğu ve yükseldikçe seyrelme hızı */ fog: number; thin: number
+  /** Güneşin yüksekliği ve yönü, derece */ sun: [number, number]
+  bloom: number; night: number
+}
+const zenith = uniform(new THREE.Color()), horizon = uniform(new THREE.Color())
+export const glow = uniform(new THREE.Color())
+export const sunDir = uniform(new THREE.Vector3(0, 1, 0))
+export const night = uniform(0)
+export const bloomGain = uniform(0.4)
+const density = uniform(0), thin = uniform(0.03)
 
-const zenith = uniform(new THREE.Color())
-const horizon = uniform(new THREE.Color())
-const glow = uniform(new THREE.Color())
-const sunDir = uniform(new THREE.Vector3(0, 1, 0))
-const night = uniform(0)
-export const mist = uniform(1)
-
-const skyColor = Fn(([dir]: any[]) => {
+export const skyColor: (dir: any) => any = Fn(([dir]: any[]) => {
   const up = max(dir.y, 0)
   const toward = max(dir.dot(sunDir), 0)
-  const base = mix(horizon, zenith, pow(up, 0.34))
   const low = float(1).sub(up).pow(5)
-  return base.add(glow.mul(pow(toward, 6).mul(0.32).mul(low.add(0.25)))).add(glow.mul(pow(toward, 90)).mul(0.6))
+  return (mix as any)(horizon, zenith, pow(up, 0.5) as any)
+    .add(glow.mul(pow(toward, 5).mul(0.34).mul(low.add(0.25)))).add(glow.mul(pow(toward, 80)).mul(0.6))
 })
 
 /** Yükseklikle seyrelen sis; rengi bakış yönündeki gökyüzünden gelir. */
-export const fogNode = (lite: boolean) => Fn(() => {
-  const ray = positionWorld.sub(cameraPosition)
-  const dist = ray.length()
+export const haze = () => Fn(() => {
+  const line = positionWorld.sub(cameraPosition)
   const mid = max(positionWorld.y.add(cameraPosition.y).mul(0.5), 0)
-  const drift = lite ? float(0) : mx_noise_float(vec3(positionWorld.x.mul(0.018).add(time.mul(0.05)), positionWorld.y.mul(0.05), positionWorld.z.mul(0.018)))
-  const density = mid.mul(-0.03).exp().mul(drift.mul(0.35).add(1)).mul(0.0036).mul(mist)
-  const amount = float(1).sub(dist.mul(density).negate().exp())
-  const dir = normalize(ray)
-  const tint = skyColor(normalize(vec3(dir.x, max(dir.y, 0.02), dir.z)))
-  return fog(tint, amount)
+  const amount = float(1).sub(line.length().mul(density).mul(mid.mul(thin).negate().exp()).negate().exp())
+  const dir = normalize(line)
+  return fog(skyColor(normalize(vec3(dir.x, max(dir.y, 0.015), dir.z))), amount)
 })()
 
-export class Sky {
-  readonly group = new THREE.Group()
-  readonly light = new THREE.DirectionalLight('#fff', 3)
-  readonly fill = new THREE.HemisphereLight('#fff', '#1a1713', 1)
-  private a = new THREE.Color()
-  private b = new THREE.Color()
-
-  constructor(shadow: number) {
-    const material = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false })
-    material.colorNode = Fn(() => {
-      const dir = normalize(positionLocal)
-      const toward = max(dir.dot(sunDir), 0)
-      const disc = smoothstep(0.99962, 0.9998, toward)
-      const veil = mx_noise_float(vec3(dir.xz.div(max(dir.y, 0.06)).mul(1.1).add(vec2(time.mul(0.006), 0)), 1.5)).mul(0.5).add(0.5)
-      const cloud = smoothstep(0.52, 0.95, veil).mul(smoothstep(0.03, 0.3, dir.y)).mul(0.32)
-      const grid = floor(dir.mul(170))
+export type Dome = { /** Hava yok: uzay ya da kapalı mekân */ space?: boolean; clouds?: number; aurora?: boolean; stars?: number; disc?: number }
+export function dome(t: Tier, o: Dome) {
+  const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false })
+  m.colorNode = Fn(() => {
+    const dir = normalize(positionLocal)
+    const toward: any = max(dir.dot(sunDir), 0)
+    const c = (o.space ? zenith.add((glow as any).mul(pow(toward, 700)).mul(0.5)) : skyColor(dir)).toVar()
+    if (o.stars) {
+      const cell: any = dir.mul(190), grid: any = floor(cell)
       const seed = hash(grid.x.add(grid.y.mul(341)).add(grid.z.mul(1723)).add(90000))
-      const inside = fract(dir.mul(170)).sub(0.5).length()
-      const star = step(0.9965, seed).mul(smoothstep(0.32, 0.05, inside)).mul(night).mul(smoothstep(0.04, 0.35, dir.y))
-      const c = skyColor(dir).add(vec3(star.mul(1.4))).add(mix(glow, vec3(1), night).mul(disc).mul(mix(float(9), float(2.4), night)))
-      const lit = mix(c, mix(horizon, glow, 0.35).mul(1.12), cloud)
-      return lit
-    })()
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 24), material)
-    dome.frustumCulled = false
-    dome.renderOrder = 1
-    this.group.add(dome, this.light, this.light.target, this.fill)
-    if (shadow) {
-      this.light.castShadow = true
-      this.light.shadow.mapSize.set(shadow, shadow)
-      const cam = this.light.shadow.camera
-      cam.left = cam.bottom = -62; cam.right = cam.top = 62; cam.near = 10; cam.far = 320
-      this.light.shadow.bias = -0.0006
-      this.light.shadow.normalBias = 0.35
+      c.addAssign(vec3(0.85, 0.92, 1).mul(step(0.9955, seed).mul(smoothstep(0.34, 0.05, fract(cell).sub(0.5).length())).mul(fract(seed.mul(7919)).mul(1.2).add(0.25)).mul(o.stars)))
     }
-  }
-
-  /** @param h güneş yüksekliği (derece) @param azimuth yön (derece) */
-  set(h: number, azimuth: number, focus: THREE.Vector3) {
-    let i = 0
-    while (i < keys.length - 2 && h > keys[i + 1].h) i++
-    const [k, n] = [keys[i], keys[i + 1]]
-    const t = Math.min(1, Math.max(0, (h - k.h) / (n.h - k.h)))
-    const pick = (key: 'zenith' | 'horizon' | 'glow' | 'light', out: THREE.Color) => out.copy(this.a.set(k[key])).lerp(this.b.set(n[key]), t)
-    pick('zenith', zenith.value); pick('horizon', horizon.value); pick('glow', glow.value); pick('light', this.light.color)
-    night.value = 1 - Math.min(1, Math.max(0, (h + 9) / 8))
-    // Güneş battıktan sonra ay yükselir; geçişte ışık şiddeti sıfıra iner, gölge yön değiştirirken görünmez.
-    const moon = h < -4
-    const e = THREE.MathUtils.degToRad(moon ? Math.min(34, (-4 - h) * 4 + 10) : Math.max(h, 1.5))
-    const a = THREE.MathUtils.degToRad(moon ? azimuth + 40 : azimuth)
-    sunDir.value.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e))
-    this.light.intensity = lerp(k.power, n.power, t) * Math.min(1, Math.abs(h + 4) / 2.5)
-    this.light.target.position.copy(focus)
-    this.light.position.copy(focus).addScaledVector(sunDir.value, 160)
-    this.fill.intensity = lerp(k.fill, n.fill, t) * 1.5
-    // Gölgeler gökyüzünün serin rengini alır; sıcak güneşle ayrışır.
-    this.fill.color.set('#7fa9d0')
-    this.fill.groundColor.copy(horizon.value).multiplyScalar(0.25)
-  }
-  follow(eye: THREE.Vector3) { this.group.children[0].position.copy(eye) }
+    c.addAssign(glow.mul(smoothstep(0.99972, 0.99988, toward)).mul(o.disc ?? 8))
+    const grain = fract(hash(floor(screenCoordinate.x).add(floor(screenCoordinate.y).mul(4096))))
+    if (o.aurora) {
+      // Perde: gökyüzünde kıvrılan ince bir yüzey, altta parlak ve yukarı doğru sönen.
+      const steps = t.rich ? 22 : t.post ? 14 : 8
+      const sum = vec3(0).toVar()
+      Loop(steps, ({ i }: any) => {
+        const h: any = float(i).add(grain).div(steps)
+        const p: any = dir.xz.div(max(dir.y, 0.05)).mul(h.mul(0.55).add(0.85))
+        const bend = noise(vec3(p.mul(0.55), time.mul(0.018))).sub(0.5).mul(3.4)
+        const fold = noise(vec3(p.x.mul(0.45).add(bend), p.y.mul(0.8).add(time.mul(0.012)), 2.7))
+        const sheet = pow(max(float(1).sub(abs(fold.sub(0.5)).mul(7)), 0), 3)
+        const rays = noise((vec3 as any)(p.mul(6).add(bend), time.mul(0.12))).mul(0.9).add(0.35)
+        sum.addAssign((mix as any)(vec3(0.12, 0.95, 0.5), vec3(0.42, 0.16, 0.85), smoothstep(0.1, 0.9, h)).mul(sheet).mul(rays).mul(pow(float(1).sub(h), 1.6)))
+      })
+      c.addAssign(sum.div(steps).mul(2.9).mul(smoothstep(0.04, 0.26, dir.y)))
+    }
+    if (o.clouds) {
+      const flat: any = dir.xz.div(max(dir.y, 0.04))
+      const cover = smoothstep(0.02, 0.2, dir.y)
+      const drift = vec2(time.mul(0.012), time.mul(0.004))
+      const shape = (p: any) => noise(vec3(p.x, p.y.mul(1.0), p.z)).mul(0.72).add(noise(p.mul(3.1)).mul(0.28))
+      if (t.rich) {
+        // Hacimli bulut: katmanın içinden geçilir, her adımda güneşe doğru yoğunluk yoklanır.
+        const steps = 12, through = float(1).toVar(), light = vec3(0).toVar()
+        Loop(steps, ({ i }: any) => {
+          const h: any = float(i).add(grain).div(steps)
+          const p = vec3(flat.mul(h.mul(0.35).add(1)).mul(0.85).add(drift), h.mul(0.9)).toVar()
+          const body = float(1).sub(abs(h.mul(2).sub(1)).pow(2))
+          const d = max(shape(p).sub(float(1).sub(float(o.clouds!).mul(body))), 0).mul(5.5).toVar()
+          const shade = max(shape(p.add(vec3(sunDir.x, sunDir.z, sunDir.y).mul(0.45))).sub(float(1).sub(float(o.clouds!))), 0).mul(5).negate().exp()
+          const lit = mix(horizon.mul(0.5).add(zenith.mul(0.35)), glow.mul(0.85).add(horizon.mul(0.7)), shade.mul(pow(toward, 2).mul(0.75).add(0.35)))
+          const a = d.mul(2.6 / steps * 3).negate().exp()
+          light.addAssign(lit.mul(through).mul(float(1).sub(a)))
+          through.mulAssign(a)
+        })
+        c.assign(mix(c, c.mul(through).add(light), cover))
+      } else {
+        const d = smoothstep(float(1).sub(o.clouds), float(1.25).sub(o.clouds), shape(vec3(flat.mul(0.85).add(drift), 0.4)))
+        c.assign(mix(c, mix(horizon.mul(0.8), glow.mul(0.6).add(horizon.mul(0.6)), pow(toward, 2).mul(0.7).add(0.2)), d.mul(cover).mul(0.75)))
+      }
+    }
+    return c
+  })()
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1200, 48, 24), m)
+  mesh.frustumCulled = false
+  // En son çizilir: önü kapalı pikseller hesaplanmaz.
+  mesh.renderOrder = 1
+  mesh.name = 'dome'
+  return mesh
 }
-export { skyColor, sunDir, glow, color }
+
+const rad = THREE.MathUtils.degToRad
+export const toward = (elevation: number, azimuth: number) =>
+  new THREE.Vector3(Math.sin(rad(azimuth)) * Math.cos(rad(elevation)), Math.sin(rad(elevation)), -Math.cos(rad(azimuth)) * Math.cos(rad(elevation)))
+
+/** Sahnenin güneşi ve gökyüzü dolgusu. Hareketsiz sahnede gölge bir kez hesaplanır, her karede yeniden çizilmez. */
+export function lights(scene: THREE.Scene, mood: Mood, size: number, reach: number, focus: [number, number, number], moving = false) {
+  const sun = new THREE.DirectionalLight(mood.light, mood.power), at = new THREE.Vector3(...focus)
+  sun.target.position.copy(at)
+  sun.position.copy(at).addScaledVector(toward(...mood.sun), reach * 2.4)
+  scene.add(sun, sun.target, new THREE.HemisphereLight(mood.fill, mood.ground, mood.ambient))
+  if (size) {
+    sun.castShadow = true
+    sun.shadow.mapSize.set(size, size)
+    Object.assign(sun.shadow.camera, { left: -reach, right: reach, bottom: -reach, top: reach, near: 1, far: reach * 5 })
+    sun.shadow.bias = -0.0005
+    sun.shadow.normalBias = reach / size * 3
+    sun.shadow.autoUpdate = moving
+    sun.shadow.needsUpdate = true
+  }
+  return sun
+}
+/** Gösterilen sahnenin havasını ortak değişkenlere yazar. */
+export function wear(m: Mood, mist: number) {
+  zenith.value.set(m.zenith); horizon.value.set(m.horizon); glow.value.set(m.glow)
+  sunDir.value.copy(toward(...m.sun)); night.value = m.night; bloomGain.value = m.bloom
+  density.value = m.fog * mist; thin.value = m.thin
+}

@@ -28,7 +28,7 @@ ${p.index === false ? html`<meta name="robots" content="noindex">` : html`<link 
 <meta name="color-scheme" content="dark">
 <meta property="og:type" content="${p.type ?? 'website'}"><meta property="og:locale" content="en_US"><meta property="og:site_name" content="${site.name}">
 <meta property="og:title" content="${p.title}"><meta property="og:description" content="${p.description}"><meta property="og:url" content="${url}">
-<meta property="og:image" content="${image}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Basalt columns rising from water in a misty valley, a real-time 3D scene">
+<meta property="og:image" content="${image}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="The Earth from space at sunset with city lights, a real-time 3D scene">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">
@@ -52,10 +52,11 @@ ${p.ld ? html`<script type="application/ld+json">${json(p.ld)}</script>` : ''}
 const system = (s: System) => html`<article class="system"><h4>${s.title}</h4><div><p>${s.text}</p>
 <ul class="stack" aria-label="Technologies used">${s.stack.map((t) => html`<li>${t}</li>`)}</ul></div></article>`
 
-const cpig = html`<div class="shots">
-<figure><img src="/work/cpig-sunset.webp" width="1600" height="900" loading="lazy" decoding="async" alt="The Fethiye seafront at sunset in CPIG: palms, boats and sun on the water"><figcaption>CPIG at sunset, straight from the engine.</figcaption></figure>
-<figure><img src="/work/cpig-day.webp" width="1600" height="900" loading="lazy" decoding="async" alt="CPIG in daylight: a cycle path, people walking and digital screens"><figcaption>The same place in daylight.</figcaption></figure>
-</div>`
+const shots = html`<div class="shots">
+<figure class="wide"><img src="/work/manhattan-sunset.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="Lower Manhattan at sunset seen from the East River, rendered in 3D"><figcaption>Lower Manhattan at sunset, built from real building heights.</figcaption></figure>
+<figure><img src="/work/manhattan-night.webp" width="1600" height="900" loading="lazy" decoding="async" alt="Manhattan at night with lit windows and moving traffic, rendered in 3D"><figcaption>Night, with live traffic.</figcaption></figure>
+<figure><img src="/work/manhattan-rain.webp" width="1600" height="900" loading="lazy" decoding="async" alt="Rain over Manhattan's lit towers, rendered in 3D"><figcaption>Rain over the Financial District.</figcaption></figure>
+</div><p class="credit">All three come straight from this site’s own engine. Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap contributors</a>. Earth imagery: NASA.</p>`
 
 const live = html`<section class="live" aria-labelledby="live-title" hidden>
 <h3 id="live-title">The server behind this page</h3><p>Its real status right now. The rack lights follow this load.</p>
@@ -64,11 +65,10 @@ const live = html`<section class="live" aria-labelledby="live-title" hidden>
 </section>`
 
 const domain = (d: Domain, i: number, telemetry: boolean) => html`<section class="domain" id="${d.id}" aria-labelledby="${d.id}-b">
-<div class="stage" data-stop="${i}"><div class="stage-in"><div class="copy">
-${i === 0 ? html`<h1 id="${d.id}-b">${hero.title}</h1><p>${hero.lead}</p>` : html`<h2 id="${d.id}-b">${d.title}</h2><p>${d.lead}</p>`}
+<div class="stage" data-stop="${i + 1}"><div class="stage-in"><div class="copy"><h2 id="${d.id}-b">${d.title}</h2><p>${d.lead}</p>
 </div>${d.id === 'servers' && telemetry ? live : ''}</div></div>
 <div class="sheet"><div class="wrap">
-${i === 0 ? html`<header class="intro"><h2>${d.title}</h2><p>${d.lead}</p></header>${cpig}` : ''}
+${i === 0 ? shots : ''}
 <ul class="practices">${d.practices.map((p) => html`<li><h3>${p.title}</h3><p>${p.text}</p></li>`)}</ul>
 <div class="systems"><h3>Built systems</h3>${d.systems.map(system)}</div>
 <p class="standards"><span>Standards</span> ${d.standards.join(', ')}</p>
@@ -76,7 +76,7 @@ ${i === 0 ? html`<header class="intro"><h2>${d.title}</h2><p>${d.lead}</p></head
 
 const newsItem = (e: Entry) => html`<li><a href="${e.kind === 'post' ? `/news/${e.slug}` : e.url}"${e.kind === 'news' ? html` rel="noopener" lang="${e.lang}"` : ''}>${e.title}</a><p><span>${e.topic}</span> <span>${e.source_name ?? site.name}</span> ${date(e.published)}</p></li>`
 
-export type Look = { hour: string; mist: string; flow: boolean }
+export type Look = { hour: string; mist: string }
 export const home = (news: Entry[], telemetry: boolean, look: Look) => layout({
   title: `${site.title} | ${site.name}`, description: site.description, path: '/', scene: true,
   ld: {
@@ -85,7 +85,8 @@ export const home = (news: Entry[], telemetry: boolean, look: Look) => layout({
       { '@type': 'Person', '@id': `${config.siteUrl}/#person`, name: site.person, url: `${config.siteUrl}/`, email: site.email, knowsAbout: domains.map((d) => d.title) },
     ],
   },
-  body: html`<div class="scene" aria-hidden="true" data-hour="${look.flow ? '' : look.hour}" data-mist="${look.mist}"><canvas></canvas></div>
+  body: html`<div class="scene" aria-hidden="true" data-hour="${look.hour}" data-mist="${look.mist}"><canvas></canvas></div>
+<section class="stage" data-stop="0" aria-labelledby="hero"><div class="stage-in"><div class="copy"><h1 id="hero">${hero.title}</h1><p>${hero.lead}</p></div></div></section>
 ${domains.map((d, i) => domain(d, i, telemetry))}
 <section class="sheet plain" aria-labelledby="method-title"><div class="wrap">
 <h2 id="method-title">How I work</h2>
@@ -93,7 +94,7 @@ ${domains.map((d, i) => domain(d, i, telemetry))}
 <dl class="facts">${facts.map((f) => html`<div><dt>${f.label}</dt><dd>${f.value}</dd></div>`)}</dl>
 ${news.length ? html`<div class="news"><h2>News</h2><p>Collected automatically from official sources.</p><ul class="list">${news.map(newsItem)}</ul><a class="more" href="/news">All news</a></div>` : ''}
 </div></section>
-<section class="stage end" id="contact" data-stop="5" aria-labelledby="contact-title"><div class="stage-in"><div class="copy"><h2 id="contact-title">Have a project?</h2><p>Tell me about it in a few lines.</p><a class="cta" href="mailto:${site.email}">${site.email}</a></div></div></section>`,
+<section class="stage end" id="contact" data-stop="6" aria-labelledby="contact-title"><div class="stage-in"><div class="copy"><h2 id="contact-title">Have a project?</h2><p>Tell me about it in a few lines.</p><a class="cta" href="mailto:${site.email}">${site.email}</a></div></div></section>`,
 })
 
 const doc = (title: string, body: Raw) => html`<div class="doc"><div class="wrap"><h1>${title}</h1>${body}</div></div>`

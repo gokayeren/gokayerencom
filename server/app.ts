@@ -61,7 +61,7 @@ export async function build(logger = true) {
   const live = `status = 'published'`
 
   // Ana sayfa: beş alanın her birinden en yeni kayıt, böylece tek kaynak listeyi doldurmaz.
-  app.get('/', async (_q, reply) => page(reply, home(all<Entry>(`SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY topic ORDER BY published DESC) n FROM entry WHERE ${live}) WHERE n = 1 ORDER BY published DESC LIMIT 5`), setting('telemetry') === '1', { hour: setting('hour'), mist: setting('mist'), flow: setting('flow') === '1' })))
+  app.get('/', async (_q, reply) => page(reply, home(all<Entry>(`SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY topic ORDER BY published DESC) n FROM entry WHERE ${live}) WHERE n = 1 ORDER BY published DESC LIMIT 5`), setting('telemetry') === '1', { hour: setting('hour'), mist: setting('mist') })))
   app.get('/news', async (req, reply) => {
     const q = req.query as Record<string, string>
     const topic = topics.includes(q.topic) ? q.topic : ''

@@ -7,3 +7,4 @@ npm_data
 npm_letsencrypt
 tests
 *.md
+.cache

@@ -148,9 +148,8 @@ ${e ? html`<form method="post" action="/admin/post/${e.id}/delete">${token(req)}
       return page(reply, shell('Settings', html`<form class="box" method="post" action="/admin/settings">${token(req)}
 <label class="check"><input type="checkbox" name="telemetry"${setting('telemetry') === '1' ? html` checked` : ''}>Show live server data on the site</label>
 <label class="check"><input type="checkbox" name="news"${setting('news') === '1' ? html` checked` : ''}>Read news automatically</label>
-<label>Time of day in the 3D scene<input name="hour" type="time" step="900" required value="${clock(setting('hour'))}"></label>
+<label>Time of day in Manhattan<input name="hour" type="time" step="900" required value="${clock(setting('hour'))}"></label>
 <label>Fog (0 to 5)<input name="mist" type="number" min="0" max="5" step="0.1" required value="${setting('mist')}"></label>
-<label class="check"><input type="checkbox" name="flow"${setting('flow') === '1' ? html` checked` : ''}>Let time pass while scrolling (sunset, night, dawn)</label>
 <label>Keep news for (days)<input name="keepDays" type="number" min="7" max="365" value="${setting('keepDays')}"></label><button>Save</button></form>
 <h2>Two-step sign-in</h2>${s.totp ? html`<p>On. A code is required at sign-in.</p>` : html`<p>Add this key to your authenticator app, then enter the code it shows.</p><p><code>${pending.get(s.id)!.match(/.{4}/g)!.join(' ')}</code></p><form class="box" method="post" action="/admin/two-step">${token(req)}<label>Code<input name="code" inputmode="numeric" maxlength="7" required></label><button>Turn on</button></form>`}
 <h2>Activity log</h2><table><tbody>${log.map((l) => html`<tr><td>${new Date(l.at).toLocaleString('en-GB', { timeZone: 'Europe/Istanbul' })}</td><td>${l.action}</td><td>${l.detail}</td></tr>`)}</tbody></table>`, s, note(req)))
@@ -163,7 +162,6 @@ ${e ? html`<form method="post" action="/admin/post/${e.id}/delete">${token(req)}
       if (h >= 0 && h < 24 && m >= 0 && m < 60) setSetting('hour', String(h + m / 60))
       const mist = Number(f.mist)
       if (f.mist && mist >= 0 && mist <= 5) setSetting('mist', String(mist))
-      setSetting('flow', f.flow ? '1' : '0')
       audit('settings')
       return reply.redirect('/admin/settings?n=saved', 303)
     })
