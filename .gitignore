@@ -9,3 +9,5 @@ npm_letsencrypt/
 .vscode/
 .idea/
 .cache/
+.deploy/
+.env

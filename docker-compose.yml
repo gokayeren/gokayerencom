@@ -1,12 +1,13 @@
 services:
   app:
     build: .
+    image: gokayeren-site:current
     container_name: gokayeren_app
     init: true
     restart: unless-stopped
     environment:
       SITE_URL: ${SITE_URL:-https://gokayeren.com}
-      PROXY_HOPS: "1"
+      BEHIND_PROXY: "1"
       NEWS_INTERVAL_MINUTES: ${NEWS_INTERVAL_MINUTES:-60}
     volumes:
       - site_data:/data
@@ -20,15 +21,18 @@ services:
       options: { max-size: "10m", max-file: "3" }
     networks: [gokayeren_net]
     # Yalnızca sunucunun kendisinden; dışarıya vekil sunucu üzerinden açılır.
-    ports: ["127.0.0.1:5005:3000"]
+    ports: ["127.0.0.1:${APP_PORT:-5005}:3000"]
 
-  # Alan adı ve sertifika. Vekil hedefi: http://gokayeren_app:3000
+  # Alan adı ve sertifika. Sunucuda başka bir vekil varsa deploy.sh bunu hiç başlatmaz.
+  # Servis ve klasör adları eski kurulumla aynıdır; var olan ayar ve sertifikalar devralınır.
   nginx_proxy:
     image: jc21/nginx-proxy-manager:latest
     container_name: gokayeren_npm
+    profiles: [proxy]
     restart: unless-stopped
     logging: *logs
-    ports: ["80:80", "81:81", "443:443"]
+    # Yönetim ekranı internete açılmaz: ssh -L 8181:127.0.0.1:81 kullanıcı@sunucu
+    ports: ["80:80", "443:443", "127.0.0.1:81:81"]
     volumes:
       - ./npm_data:/data
       - ./npm_letsencrypt:/etc/letsencrypt

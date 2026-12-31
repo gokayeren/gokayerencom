@@ -7,6 +7,7 @@ import { after, before, test } from 'node:test'
 const dir = mkdtempSync(join(tmpdir(), 'site-'))
 process.env.DATA_DIR = dir
 process.env.SITE_URL = 'http://localhost:5999'
+process.env.BEHIND_PROXY = '1'
 const { build } = await import('../server/app.ts')
 const { db, one, run } = await import('../server/db.ts')
 const { hashPassword, newTotpSecret, totp, matchTotp } = await import('../server/auth.ts')
@@ -138,4 +139,14 @@ test('haber kaynağı iç ağa yönelemez', async () => {
 test('HTML her değeri kaçışlar', () => {
   assert.equal(String(html`<a title="${'"><img>'}">`), '<a title="&quot;&gt;&lt;img&gt;">')
   assert.equal(String(prose('- bir\n- iki')), '<ul><li>bir</li><li>iki</li></ul>')
+})
+
+test('uydurma adres göndermek giriş sınırını aşmaz', async () => {
+  // Cloudflare → sunucudaki vekil → uygulama. Baştaki adresi ziyaretçi uydurur; gerçek adres Cloudflare'in eklediğidir.
+  const attempt = (claimed: string, visitor: string) => send('/admin/login', { username: 'nobody', password: 'yanlis' },
+    { 'x-forwarded-for': `${claimed}, ${visitor}, 173.245.48.5` }, '172.18.0.2')
+  let last = 0
+  for (let i = 0; i < 7; i++) last = (await attempt(`203.0.113.${i}`, '198.51.100.7')).statusCode
+  assert.equal(last, 429)
+  assert.equal((await attempt('203.0.113.1', '198.51.100.8')).statusCode, 401)
 })

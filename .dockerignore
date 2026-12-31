@@ -8,3 +8,5 @@ npm_letsencrypt
 tests
 *.md
 .cache
+.deploy
+deploy.sh

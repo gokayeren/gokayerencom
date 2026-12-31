@@ -22,7 +22,7 @@ const csp = ["default-src 'none'", "script-src 'self'", "style-src 'self'", "img
 
 export async function build(logger = true) {
   const app = Fastify({
-    logger: logger && { level: 'warn' }, trustProxy: (_address: string, hop: number) => hop < config.proxyHops,
+    logger: logger && { level: 'warn' }, trustProxy: config.trusted,
     bodyLimit: 256 * 1024, requestTimeout: 30_000, routerOptions: { ignoreTrailingSlash: true, maxParamLength: 120 },
   })
   app.addHook('onRequest', async (req, reply) => {

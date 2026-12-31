@@ -21,6 +21,6 @@ npm run admin -- ad    # admin hesabı (parola terminalde sorulur) → /admin
 - **3D:** Three.js ile WebGPU, desteklenmiyorsa WebGL 2. Kalite cihaza göre seçilir ve kare hızına göre ayarlanır.
   Denemek için `?quality=low|medium|high` ve `?renderer=webgl`. Manhattan için `?hour=22`, `?weather=rain`, `?view=x,y,z,hx,hy,hz`.
 - **Veri:** SQLite (`DATA_DIR`, varsayılan `data/`). Haberlerin yalnızca başlığı, kısa tanıtımı ve bağlantısı saklanır.
-- **Ayarlar:** `SITE_URL`, `PORT`, `HOST`, `DATA_DIR`, `PROXY_HOPS`, `NEWS_INTERVAL_MINUTES`.
-- **Yayın:** `bash deploy.sh`. İlk hesap: `docker compose exec app node server/create-admin.ts ad`.
+- **Ayarlar:** `SITE_URL`, `PORT`, `HOST`, `DATA_DIR`, `BEHIND_PROXY`, `NEWS_INTERVAL_MINUTES`.
+- **Yayın:** sunucuda `bash deploy.sh install`, sonra `bash deploy.sh update`. Bütün komutlar: `bash deploy.sh help`.
 - **Kaynaklar:** Şehir verisi © OpenStreetMap contributors (ODbL). Dünya görüntüleri NASA GIBS (Blue Marble, Black Marble).
