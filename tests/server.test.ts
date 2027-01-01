@@ -50,7 +50,7 @@ test('bilinmeyen adres 404 verir, dizine girmez ve dosya sızdırmaz', async () 
 test('manifest, robots, site haritası, akış, güvenlik ve çevrimdışı uçları çalışır', async () => {
   const m = (await app.inject('/manifest.webmanifest')).json()
   for (const i of m.icons) assert.equal((await app.inject(i.src)).statusCode, 200, i.src)
-  for (const u of ['/favicon.ico', '/favicon.svg', '/apple-touch-icon.png', '/og.jpg', '/scene.webp', '/scene-narrow.webp', '/work/coast-golden.webp', '/coast/tour-wide.mp4', '/coast/scene.json', '/world/day-4k.webp', '/offline', '/health', '/privacy'])
+  for (const u of ['/favicon.ico', '/favicon.svg', '/apple-touch-icon.png', '/og.jpg', '/scene.webp', '/scene-narrow.webp', '/work/coast-golden.webp', '/menu/engine.webp', '/coast/tour-wide.mp4', '/coast/scene.json', '/world/day-4k.webp', '/offline', '/health', '/privacy'])
     assert.equal((await app.inject(u)).statusCode, 200, u)
   assert.match((await app.inject('/robots.txt')).body, /Disallow: \/admin/)
   assert.match((await app.inject('/sitemap.xml')).body, /<loc>http:\/\/localhost:5999\/news<\/loc>/)

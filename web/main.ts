@@ -1,13 +1,8 @@
 import './style.css'
 import type { Engine, Level } from './engine/index.ts'
+import { place } from './menu.ts'
 
 const $ = <T extends Element>(s: string, root: ParentNode = document) => root.querySelector<T>(s)
-const menu = $<HTMLButtonElement>('.menu')!
-const setMenu = (open: boolean) => { menu.setAttribute('aria-expanded', String(open)); document.body.classList.toggle('menu-open', open) }
-menu.addEventListener('click', () => setMenu(menu.getAttribute('aria-expanded') !== 'true'))
-$('#menu')!.addEventListener('click', (e) => { if ((e.target as Element).closest('a')) setMenu(false) })
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') { setMenu(false); menu.focus() } })
-
 const nf = new Intl.NumberFormat('en-US')
 const canvas = $<HTMLCanvasElement>('.scene canvas')
 if (canvas) startScene(canvas)
@@ -20,7 +15,6 @@ function startScene(canvas: HTMLCanvasElement) {
   let engine: Engine | null = null
   let marks: { top: number; bottom: number; stop: number }[] = []
   const tour = $<HTMLElement>('.tour')
-  const links = new Map([...document.querySelectorAll<HTMLAnchorElement>('#menu a[href^="/#"]')].map((a) => [a.hash.slice(1), a]))
 
   const measure = () => { marks = stages.map((e) => { const r = e.getBoundingClientRect(); return { top: r.top + scrollY, bottom: r.bottom + scrollY, stop: Number(e.dataset.stop) } }); travel() }
   /** Kaydırmanın dünyadaki karşılığı. Ekrana henüz girmemiş sahneler hesaba katılmaz. */
@@ -35,8 +29,7 @@ function startScene(canvas: HTMLCanvasElement) {
     engine?.travel(s)
     if (tour) { const m = marks[stages.indexOf(tour)]; if (m) engine?.walk((y - m.top) / Math.max(1, m.bottom - m.top - h)) }
     engine?.setIdle(!marks.some((m) => m.top < y + h - 40 && m.bottom > y + 40))
-    const here = stages[Math.round(s)]?.closest('[id]')?.id
-    for (const [id, a] of links) if (id === here && y > 40) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current')
+    place(y > 40 ? stages[Math.round(s)]?.closest('[id]')?.id : undefined)
   }
   addEventListener('scroll', travel, { passive: true })
   new ResizeObserver(measure).observe(document.body)
