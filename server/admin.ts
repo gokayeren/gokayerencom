@@ -51,7 +51,7 @@ export async function admin(app: FastifyInstance) {
   const loginPage = (error = '') => shell('Sign in', html`<form class="box" method="post" action="/admin/login">
 <label>Username<input name="user" autocomplete="username" required autofocus></label>
 <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
-<label>Verification code<input name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="6 digits from your app"></label>
+${one('SELECT 1 FROM admin WHERE totp IS NOT NULL') ? html`<label>Verification code<input name="code" inputmode="numeric" autocomplete="one-time-code" required placeholder="6 digits from your app"></label>` : html`<p>First sign-in: the next page shows a QR code to pair your phone.</p>`}
 <button>Sign in</button></form>`, undefined, error)
 
   app.post('/login', async (req, reply) => {

@@ -106,6 +106,7 @@ test('çıkıştan sonra eski çerez geçmez', async () => {
   assert.equal((await app.inject({ url: '/admin', headers: { cookie } })).statusCode, 303)
 })
 test('iki adımlı doğrulama açılınca kodsuz ve aynı kodla ikinci giriş olmaz', async () => {
+  assert.match((await app.inject({ url: '/admin/login', headers: { cookie: door } })).body, /name="code"/)
   assert.equal((await enter({ code: '' }, '10.1.1.2')).code, 401)
   const form = { user: 'deneme', password: 'yalniz-test-parolasi', code: now() }
   run('UPDATE admin SET totp_step = 0')
@@ -170,6 +171,7 @@ test('iki adımlı giriş kurulmadan hiçbir sayfa açılmaz', async () => {
   const { cookie } = await enter({}, '10.1.1.9')
   run('UPDATE admin SET totp = NULL')
   for (const url of ['/admin', '/admin/cv', '/admin/cv/state', '/admin/cv/versions', '/admin/settings', '/admin/sources']) assert.equal((await app.inject({ url, headers: { cookie } })).headers.location, '/admin/two-step', url)
+  assert.doesNotMatch((await app.inject({ url: '/admin/login', headers: { cookie: door } })).body, /name="code"/)
   const setup = await app.inject({ url: '/admin/two-step', headers: { cookie } })
   const fresh = setup.body.match(/<code>([A-Z2-7 ]+)<\/code>/)![1].replace(/ /g, ''), csrf = setup.body.match(/name="csrf" value="([^"]+)"/)![1]
   assert.match(setup.body, /<svg/)
