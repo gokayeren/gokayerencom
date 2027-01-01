@@ -6,14 +6,14 @@ import { cv } from './cv.ts'
 import { all, audit, one, run, setSetting, setting, type Entry, type Source } from './db.ts'
 import { html, Raw } from './html.ts'
 import { assertPublic, runNews, runSource } from './news.ts'
-import { assets, date } from './pages.ts'
+import { assets, date, icon } from './pages.ts'
 
 const cookie = config.secure ? '__Host-admin' : 'admin', door = config.secure ? '__Host-door' : 'door'
 export const topics = ['3D', 'AI', 'Automation', 'Servers', 'Security']
 const pending = new Map<string, string>()
 type Form = Record<string, string>
 
-const shell = (title: string, body: Raw, s?: Session, note = '') => '<!doctype html>\n' + html`<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${title}</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="${assets.admin}"></head><body>
+const shell = (title: string, body: Raw, s?: Session, note = '') => '<!doctype html>\n' + html`<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${title}</title>${icon}<link rel="stylesheet" href="${assets.admin}"></head><body>
 ${s ? html`<header><strong>Admin</strong><nav><a href="/admin/cv">CV</a><a href="/admin">Content</a><a href="/admin/sources">Sources</a><a href="/admin/settings">Settings</a><a href="/">Site</a></nav><form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="${s.csrf}"><button>Sign out</button></form></header>` : ''}
 <main><h1>${title}</h1>${note ? html`<p class="note" role="status">${note}</p>` : ''}${body}</main></body></html>`
 

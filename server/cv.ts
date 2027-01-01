@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { Session } from './auth.ts'
 import { all, one, run } from './db.ts'
 import { html, json } from './html.ts'
-import { assets } from './pages.ts'
+import { assets, icon } from './pages.ts'
 import { seal, unseal } from './vault.ts'
 
 const lists: Record<string, string[]> = { contact: ['k', 'v'], skills: ['a', 't'], it: ['t', 'd'], services: ['t', 'd'], exp: ['r', 'o', 'p', 'y', 'b'], projects: ['n', 'w', 't'], extras: ['k', 'v'] }
@@ -35,7 +35,7 @@ function store(data: object, fresh: boolean) {
 export function cv(app: FastifyInstance, me: (req: FastifyRequest) => Session) {
   app.get('/cv', async (req, reply: FastifyReply) => {
     const row = latest()
-    return reply.type('text/html; charset=utf-8').send('<!doctype html>\n' + html`<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>CV</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="${assets.cvCss}"><script type="module" src="${assets.cvJs}"></script></head><body data-v="ed">
+    return reply.type('text/html; charset=utf-8').send('<!doctype html>\n' + html`<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>CV</title>${icon}<link rel="stylesheet" href="${assets.cvCss}"><script type="module" src="${assets.cvJs}"></script></head><body data-v="ed">
 <header><div><h1>CV</h1><div class="st" id="st" role="status">Loading</div></div><div class="bar">
 <button class="view" id="vEd" type="button">Edit</button><button class="view" id="vPv" type="button">Preview</button>
 <button id="undo" type="button">Undo</button><button id="old" type="button">Earlier versions</button><button id="upJson" type="button">Import</button><button id="dlJson" type="button">Export data</button>

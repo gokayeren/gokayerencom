@@ -12,7 +12,10 @@ const main = manifest['main.ts']
 export const assets = { js: `/${main.file}`, css: `/${main.css![0]}`, admin: `/${manifest['admin.css'].file}`, wide: `/${manifest['scene.webp'].file}`, tall: `/${manifest['scene-narrow.webp'].file}`, cvJs: `/${manifest['cv/editor.ts'].file}`, cvCss: `/${manifest['cv/editor.css'].file}` }
 
 /** Görselin içeriğine bağlı adresi: görsel değişince adresi de değişir. */
-const file = (path: string) => `${path}?v=${createHash('sha1').update(readFileSync(join(config.dist, path))).digest('hex').slice(0, 8)}`
+export const file = (path: string) => `${path}?v=${createHash('sha1').update(readFileSync(join(config.dist, path))).digest('hex').slice(0, 8)}`
+
+/** Sekme simgesi (üretim: scripts/icons.mjs) */
+export const icon = html`<link rel="icon" href="${file('/favicon.ico')}" sizes="16x16 32x32 48x48"><link rel="icon" href="${file('/favicon.png')}" sizes="96x96" type="image/png">`
 
 /** Menüdeki sahne görselleri (üretim: scripts/menu.mjs) */
 const thumbs = Object.fromEntries([...domains.map((d) => d.id), 'contact'].map((id) => [id, file(`/menu/${id}.webp`)]))
@@ -22,7 +25,7 @@ export const date = (t: number) => html`<time datetime="${new Date(t).toISOStrin
 
 const thumb = (id: string) => html`<img src="${thumbs[id]}" width="800" height="450" alt="" loading="lazy" decoding="async">`
 
-type Page = { title: string; description: string; path: string; body: Raw; scene?: boolean; index?: boolean; ld?: unknown; type?: string }
+type Page = { /** Paylaşımlarda görünen başlık; sekme başlığı her sayfada site adıdır */ title: string; description: string; path: string; body: Raw; scene?: boolean; index?: boolean; ld?: unknown; type?: string }
 export function layout(p: Page) {
   const url = config.siteUrl + p.path
   const image = `${config.siteUrl}/og.jpg`
@@ -31,7 +34,7 @@ export function layout(p: Page) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>${p.title}</title>
+<title>${site.name}</title>
 <meta name="description" content="${p.description}">
 ${p.index === false ? html`<meta name="robots" content="noindex">` : html`<link rel="canonical" href="${url}"><meta name="robots" content="index, follow, max-image-preview:large">`}
 <meta name="theme-color" content="#0b1518">
@@ -40,8 +43,7 @@ ${p.index === false ? html`<meta name="robots" content="noindex">` : html`<link 
 <meta property="og:title" content="${p.title}"><meta property="og:description" content="${p.description}"><meta property="og:url" content="${url}">
 <meta property="og:image" content="${image}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="The Earth from space at sunrise with city lights and the Milky Way, a real-time 3D scene">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">
+${icon}<link rel="apple-touch-icon" href="${file('/apple-touch-icon.png')}"><link rel="manifest" href="/manifest.webmanifest">
 <link rel="alternate" type="application/rss+xml" title="${site.name} news" href="/feed.xml">
 ${p.scene ? html`<link rel="preload" as="image" href="${assets.wide}" media="(min-width: 700px)" fetchpriority="high"><link rel="preload" as="image" href="${assets.tall}" media="(max-width: 699px)" fetchpriority="high">` : ''}
 <link rel="stylesheet" href="${assets.css}">

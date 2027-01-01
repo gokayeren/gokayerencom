@@ -52,10 +52,18 @@ test('bilinmeyen adres 404 verir, dizine girmez ve dosya sızdırmaz', async () 
     assert.match(r.body, /noindex/)
   }
 })
+test('sekme başlığı her sayfada site adıdır, paylaşım başlığı sayfayı anlatır', async () => {
+  for (const [url, share] of [['/', '3D graphics engine'], ['/news', 'News'], ['/privacy', 'Privacy']]) {
+    const body = (await app.inject(url)).body
+    assert.match(body, /<title>gokayeren\.com<\/title>/, url)
+    assert.match(body, new RegExp(`og:title" content="${share}`), url)
+  }
+})
+
 test('manifest, robots, site haritası, akış, güvenlik ve çevrimdışı uçları çalışır', async () => {
   const m = (await app.inject('/manifest.webmanifest')).json()
   for (const i of m.icons) assert.equal((await app.inject(i.src)).statusCode, 200, i.src)
-  for (const u of ['/favicon.ico', '/favicon.svg', '/apple-touch-icon.png', '/og.jpg', '/menu/engine.webp', '/coast/tour-wide.mp4', '/coast/scene.json', '/world/globe-0-4k.webp', '/polar/land-4k.webp', '/polar/height.bin', '/offline', '/health', '/privacy'])
+  for (const u of ['/favicon.ico', '/favicon.png', '/apple-touch-icon.png', '/og.jpg', '/menu/engine.webp', '/coast/tour-wide.mp4', '/coast/scene.json', '/world/globe-0-4k.webp', '/polar/land-4k.webp', '/polar/height.bin', '/offline', '/health', '/privacy'])
     assert.equal((await app.inject(u)).statusCode, 200, u)
   assert.doesNotMatch((await app.inject('/robots.txt')).body, /admin/)
   assert.match((await app.inject('/sitemap.xml')).body, /<loc>http:\/\/localhost:5999\/news<\/loc>/)

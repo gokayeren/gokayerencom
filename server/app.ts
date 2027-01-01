@@ -11,7 +11,7 @@ import { config } from './config.ts'
 import { domains, site } from './content.ts'
 import { all, one, setting, type Entry } from './db.ts'
 import { html } from './html.ts'
-import { agenda, failure, home, manifest, post, privacy } from './pages.ts'
+import { agenda, failure, file, home, manifest, post, privacy } from './pages.ts'
 import { admin, topics } from './admin.ts'
 import { closeAll, countRequest, join as watch } from './telemetry.ts'
 
@@ -100,7 +100,7 @@ export async function build(logger = true) {
   app.get('/manifest.webmanifest', async (_q, reply) => reply.type('application/manifest+json; charset=utf-8').send(JSON.stringify({
     id: '/', name: site.name, short_name: 'gokayeren', description: site.description, lang: 'en', start_url: '/', scope: '/', display: 'standalone',
     background_color: '#0b1518', theme_color: '#0b1518',
-    icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }],
+    icons: [{ src: file('/icon-192.png'), sizes: '192x192', type: 'image/png' }, { src: file('/icon-512.png'), sizes: '512x512', type: 'image/png' }, { src: file('/icon-maskable.png'), sizes: '512x512', type: 'image/png', purpose: 'maskable' }],
     shortcuts: [{ name: 'News', url: '/news' }, { name: domains[0].title, url: `/#${domains[0].id}` }],
   })))
   const version = createHash('sha256').update(JSON.stringify(manifest)).digest('hex').slice(0, 12)
