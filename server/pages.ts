@@ -9,7 +9,7 @@ import { html, json, prose, type Raw } from './html.ts'
 type Manifest = Record<string, { file: string; css?: string[]; imports?: string[] }>
 export const manifest: Manifest = JSON.parse(readFileSync(join(config.dist, '.vite', 'manifest.json'), 'utf8'))
 const main = manifest['main.ts']
-export const assets = { js: `/${main.file}`, css: `/${main.css![0]}`, admin: `/${manifest['admin.css'].file}` }
+export const assets = { js: `/${main.file}`, css: `/${main.css![0]}`, admin: `/${manifest['admin.css'].file}`, wide: `/${manifest['scene.webp'].file}`, tall: `/${manifest['scene-narrow.webp'].file}` }
 
 /** Görselin içeriğine bağlı adresi: görsel değişince adresi de değişir. */
 const file = (path: string) => `${path}?v=${createHash('sha1').update(readFileSync(join(config.dist, path))).digest('hex').slice(0, 8)}`
@@ -43,7 +43,7 @@ ${p.index === false ? html`<meta name="robots" content="noindex">` : html`<link 
 <link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">
 <link rel="alternate" type="application/rss+xml" title="${site.name} news" href="/feed.xml">
-${p.scene ? html`<link rel="preload" as="image" href="/scene.webp" media="(min-width: 700px)" fetchpriority="high"><link rel="preload" as="image" href="/scene-narrow.webp" media="(max-width: 699px)" fetchpriority="high">` : ''}
+${p.scene ? html`<link rel="preload" as="image" href="${assets.wide}" media="(min-width: 700px)" fetchpriority="high"><link rel="preload" as="image" href="${assets.tall}" media="(max-width: 699px)" fetchpriority="high">` : ''}
 <link rel="stylesheet" href="${assets.css}">
 <script type="module" src="${assets.js}"></script>
 ${p.ld ? html`<script type="application/ld+json">${json(p.ld)}</script>` : ''}

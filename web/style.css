@@ -49,7 +49,7 @@ h3 { font-size: 1.125rem; font-weight: 640; line-height: 1.3; }
 /* Menü, küçük ekran: altta çubuk, açılınca sahne kartları. */
 .dock, .cards { display: none; }
 
-.scene { position: fixed; inset: 0; height: 100lvh; background: var(--ground) url(/scene.webp) center / cover; }
+.scene { position: fixed; inset: 0; height: 100lvh; background: var(--ground) url(./scene.webp) center / cover; }
 .scene canvas, .scene video { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .scene > canvas:not(.coast) { opacity: 0; transition: opacity 1.1s ease; }
 .coast { object-fit: cover; visibility: hidden; }
@@ -196,7 +196,7 @@ figcaption { margin-top: .6rem; color: var(--soft); font-size: .92rem; }
   .foot { justify-content: flex-start; padding-bottom: calc(var(--dock) + 1.25rem); }
 }
 @media (max-width: 699px) {
-  .scene { background-image: url(/scene-narrow.webp); }
+  .scene { background-image: url(./scene-narrow.webp); }
   .stage-in { padding-top: 3rem; }
   .stage-in::before { background: linear-gradient(0deg, #000000d9 24%, #0009 52%, #0000 74%); }
   .practices, .shots { grid-template-columns: 1fr; }
