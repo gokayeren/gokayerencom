@@ -37,9 +37,8 @@ function startScene(canvas: HTMLCanvasElement) {
   // Kamera, yeni sahne ekrana girerken yol alır; içerik okunurken yerinde bekler.
   function travel() {
     const y = scrollY, h = innerHeight
-    engine?.travel(position())
+    engine?.travel(position(), !marks.some((m) => m.top < y + h - 40 && m.bottom > y + 40))
     if (tour) { const m = marks[stages.indexOf(tour)]; if (m) engine?.walk((y - m.top) / Math.max(1, m.bottom - m.top - h)) }
-    engine?.setIdle(!marks.some((m) => m.top < y + h - 40 && m.bottom > y + 40))
     place(y > 40 ? stages[reading()]?.closest('[id]')?.id : undefined)
   }
   addEventListener('scroll', travel, { passive: true })

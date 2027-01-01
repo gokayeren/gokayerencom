@@ -22,7 +22,7 @@ export type Stats = { fps: number; triangles: number; draws: number; backend: st
 
 // Sahil turunun kamerasını kendi motoru yönetir; burada yalnızca geçiş bulutunun rengi kullanılır.
 const still: Shot = { eye: [0, 0, 1], look: [0, 0, 0] }
-const coastStop: Stop = { from: still, rest: still, to: still, veil: '#e9b98d' }
+const coastStop: Stop = { from: still, rest: still, to: still, veil: '#3a4650' }
 const plan: [name: string, stop: Stop][] = [['earth', earthStops[0]], ['coast', coastStop], ['mind', mindStop], ['line', lineStop], ['hall', hallStop], ['polar', polarStop], ['home', earthStops[1]]]
 const end = plan.length - 1
 const ease = (v: number) => v * v * (3 - 2 * v)
@@ -189,13 +189,17 @@ export class Engine {
   }
 
   /** Bölüm konumu: tam sayılar duraklardır, aradakiler geçiştir. */
-  travel(s: number) { this.goal = Math.min(end, Math.max(0, s)); if (this.still) this.redraw() }
+  travel(s: number, hidden = false) {
+    this.goal = Math.min(end, Math.max(0, s))
+    // Metin sahneyi örterken yumuşatma yoktur: metin çekildiğinde yeni sahne yerindedir.
+    if (hidden || this.idle) this.at = this.goal
+    this.idle = hidden
+    if (this.still) this.redraw()
+  }
   /** Sahil bölümü içindeki kaydırma, 0..1 */
   walk(p: number) { this.tour = Math.min(1, Math.max(0, p)); if (this.still) this.redraw() }
   jump(s: number) { this.goal = this.at = s; this.redraw() }
   setLoad(n: number) { cpuLoad.value += (n - cpuLoad.value) * 0.5 }
-  /** Sahne içerikle örtülüyken kare hızı düşürülür. */
-  setIdle(v: boolean) { this.idle = v }
   point(x: number, y: number) { this.mouse.set(x, y); if (this.current === 'coast') this.worlds.get('coast')?.coast?.point(x, y) }
   leave() { this.mouse.set(0, 0) }
   private redraw() {
@@ -274,6 +278,7 @@ export class Engine {
     if (far) { this.cut = Math.min(1, this.cut + dt * 3); if (this.cut === 1) { this.at = Math.abs(this.goal - Math.round(this.goal)) < 0.3 ? Math.round(this.goal) : this.goal; void this.need(Math.round(this.at)) } }
     else {
       if (this.worlds.has(plan[Math.round(this.at)][0])) this.cut = Math.max(0, this.cut - dt * 1.6)
+      else this.cut = 1
       this.at += (this.goal - this.at) * (1 - Math.exp(-dt * 4.5))
     }
     this.lean.lerp(this.mouse, 1 - Math.exp(-dt * 3))

@@ -13,7 +13,7 @@ const shot = (lat: number, lon: number, r: number, look: V3 = [0, 0, 0]): Shot =
 /** Açılıştan sonra inilen yer: Fethiye. */
 const coast = place(36.62, 29.11, R)
 export const earthStops: [Stop, Stop] = [
-  { from: shot(20, 14, 30), rest: { eye: views[0].eye, look: [0, 0.7, 0] }, to: { eye: place(35.9, 29.1, 10.75), look: coast }, veil: '#e9b98d', back: 0.5 },
+  { from: shot(20, 14, 30), rest: { eye: views[0].eye, look: [0, 0.7, 0] }, to: { eye: place(35.9, 29.1, 10.75), look: coast }, veil: '#3a4650', back: 0.5 },
   { from: shot(24, 118, 34), rest: { eye: views[1].eye, look: [0, 0.4, 0] }, to: shot(14, 104, 19), veil: '#0a141d', back: 0.5 },
 ]
 /** İki sahnede de gün doğuyor: şehir ışıkları solda, aydınlık yüz sağdadır. */

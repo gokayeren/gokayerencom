@@ -8,6 +8,7 @@ type View = {
   point(x: number, y: number): void
   frame(dt: number): void
   run(on: boolean): void
+  /** Yerini canlı motora bırakırken söner */ leave?(): void
   resize(w: number, h: number): void
   dispose(): void
   fps: number
@@ -26,7 +27,7 @@ export function openCoast(o: Options): Coast {
       view = real = l
       l.resize(o.beside.clientWidth, o.beside.clientHeight); l.travel(at); l.show(seen); l.run(on)
       // Film canlı sahnenin üstünde söner; kamera aynı yerdedir.
-      setTimeout(() => { old.show(0); setTimeout(old.dispose, 700) }, 250)
+      setTimeout(() => { old.leave?.(); setTimeout(old.dispose, 700) }, 250)
     }).catch((e) => console.warn('Live coast unavailable', e))
   }
   return {
@@ -98,6 +99,7 @@ function film(o: Options): View {
     point() {},
     frame(dt) { at += (goal - at) * (1 - Math.exp(-dt * 2.6)); seek() },
     run() {}, resize() {},
+    leave() { video.classList.add('leaving'); video.style.opacity = '0'; video.style.visibility = 'hidden' },
     dispose() { video.removeAttribute('src'); video.load(); video.remove() },
   }
 }
