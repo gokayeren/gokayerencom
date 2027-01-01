@@ -64,12 +64,8 @@ ${p.ld ? html`<script type="application/ld+json">${json(p.ld)}</script>` : ''}
 const system = (s: System) => html`<article class="system"><h4>${s.title}</h4><div><p>${s.text}</p>
 <ul class="stack" aria-label="Technologies used">${s.stack.map((t) => html`<li>${t}</li>`)}</ul></div></article>`
 
-const shot = (name: string, w: number, h: number, alt: string, text: string, wide = false) => html`<figure${wide ? html` class="wide"` : ''}><img src="${file(`/work/${name}.webp`)}" srcset="${file(`/work/${name}-small.webp`)} ${Math.round(w / 2)}w, ${file(`/work/${name}.webp`)} ${w}w" sizes="${wide ? '(max-width: 1440px) 92vw, 82rem' : '(max-width: 699px) 92vw, 41rem'}" width="${w}" height="${h}" loading="lazy" decoding="async" alt="${alt}"><figcaption>${text}</figcaption></figure>`
-const shots = html`<div class="shots">
-${shot('coast-golden', 3840, 2160, 'A palm-lined seaside promenade in low golden sunlight, rendered in 3D', 'Golden hour on the promenade.', true)}
-${shot('coast-sunset', 2560, 1440, 'The sun going down behind the hills across the bay, seen from the promenade, rendered in 3D', 'Sunset, with the sun where it really stands in July.')}
-${shot('coast-night', 2560, 1440, 'The promenade at dusk with a lit café and street lamps, rendered in 3D', 'After sunset, windows and street lamps take over.')}
-</div><p class="credit">All three are straight from the engine, with no retouching. Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap contributors</a>. Elevation: Mapzen, AWS Terrain Tiles. Earth, Moon and star imagery: NASA.</p>`
+/** Harita ve görüntü kaynakları: kullanım koşulları gereği gösterilir. */
+const credit = html`<p class="credit">Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap contributors</a>. Elevation: Mapzen, AWS Terrain Tiles. Earth, Moon and star imagery: NASA.</p>`
 
 const live = html`<section class="live" aria-labelledby="live-title" hidden>
 <h3 id="live-title">The server behind this page</h3><p>Its real status right now. The rack lights follow this load.</p>
@@ -81,10 +77,10 @@ const domain = (d: Domain, i: number, telemetry: boolean) => html`<section class
 <div class="stage${d.tour ? ' tour' : ''}" data-stop="${i + 1}"><div class="stage-in"><div class="copy"><h2 id="${d.id}-b">${d.title}</h2><p>${d.lead}</p>
 </div>${d.id === 'servers' && telemetry ? live : ''}</div>${d.tour?.map((t) => html`<div class="beat"><div class="copy"><h3>${t.title}</h3><p>${t.text}</p></div></div>`) ?? ''}</div>
 <div class="sheet"><div class="wrap">
-${i === 0 ? shots : ''}
 <ul class="practices">${d.practices.map((p) => html`<li><h3>${p.title}</h3><p>${p.text}</p></li>`)}</ul>
 <div class="systems"><h3>Built systems</h3>${d.systems.map(system)}</div>
 <p class="standards"><span>Standards</span> ${d.standards.join(', ')}</p>
+${i === 0 ? credit : ''}
 </div></div></section>`
 
 const newsItem = (e: Entry) => html`<li><a href="${e.kind === 'post' ? `/news/${e.slug}` : e.url}"${e.kind === 'news' ? html` rel="noopener" lang="${e.lang}"` : ''}>${e.title}</a><p><span>${e.topic}</span> <span>${e.source_name ?? site.name}</span> ${date(e.published)}</p></li>`

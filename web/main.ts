@@ -17,19 +17,30 @@ function startScene(canvas: HTMLCanvasElement) {
   const tour = $<HTMLElement>('.tour')
 
   const measure = () => { marks = stages.map((e) => { const r = e.getBoundingClientRect(); return { top: r.top + scrollY, bottom: r.bottom + scrollY, stop: Number(e.dataset.stop) } }); travel() }
-  /** Kaydırmanın dünyadaki karşılığı. Ekrana henüz girmemiş sahneler hesaba katılmaz. */
+  /** Yeni sahnenin perdesinin tümüyle açıldığı an: motorda perde durağa 0,31 kala kalkar. */
+  const clear = 0.7
+  /** Kaydırmanın dünyadaki karşılığı. Sahne, önündeki metin ekranı kaplarken değişir; metin bitince eskisi geri görünmez. */
   const position = () => {
     let s = 0
-    for (const m of marks) { const seen = (scrollY + innerHeight - m.top) / innerHeight; if (m.stop > 0 && seen > 0) s = m.stop - 1 + Math.min(1, seen) }
+    marks.forEach((m, i) => {
+      if (!i) return
+      const seen = (scrollY + innerHeight - m.top) / innerHeight, text = (m.top - marks[i - 1].bottom) / innerHeight
+      // Arada metin yoksa geçiş ekranda, sahne girerken yaşanır.
+      if (text < 0.5) { if (seen > 0) s = m.stop - 1 + Math.min(1, seen); return }
+      const start = Math.min(-0.3, Math.max(-1, 1 - text))
+      if (seen > start) s = m.stop - 1 + (seen < 0 ? clear * (1 - seen / start) : clear + (1 - clear) * Math.min(1, seen))
+    })
     return s
   }
+  /** Okunan bölüm: metin sürerken kendi bölümünde kalır. */
+  const reading = () => marks.findLast((m) => scrollY + innerHeight / 2 > m.top)?.stop ?? 0
   // Kamera, yeni sahne ekrana girerken yol alır; içerik okunurken yerinde bekler.
   function travel() {
-    const y = scrollY, h = innerHeight, s = position()
-    engine?.travel(s)
+    const y = scrollY, h = innerHeight
+    engine?.travel(position())
     if (tour) { const m = marks[stages.indexOf(tour)]; if (m) engine?.walk((y - m.top) / Math.max(1, m.bottom - m.top - h)) }
     engine?.setIdle(!marks.some((m) => m.top < y + h - 40 && m.bottom > y + 40))
-    place(y > 40 ? stages[Math.round(s)]?.closest('[id]')?.id : undefined)
+    place(y > 40 ? stages[reading()]?.closest('[id]')?.id : undefined)
   }
   addEventListener('scroll', travel, { passive: true })
   new ResizeObserver(measure).observe(document.body)

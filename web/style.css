@@ -86,10 +86,7 @@ dd { font-variant-numeric: tabular-nums; }
 
 .sheet { position: relative; background: #0b1518f2; padding: clamp(4rem, 10vw, 8.5rem) var(--edge); }
 .wrap { max-width: 82rem; margin: 0 auto; }
-.shots { display: grid; grid-template-columns: 1fr 1fr; gap: 1.75rem 1.25rem; }
-.shots .wide { grid-column: 1 / -1; }
-.credit { margin: 1.5rem 0 clamp(3rem, 7vw, 6rem); color: var(--soft); font-size: .92rem; max-width: 60ch; }
-.shots img { width: 100%; border-radius: 4px; }
+.credit { margin: 1.5rem 0 0; color: var(--soft); font-size: .92rem; max-width: 60ch; }
 figcaption { margin-top: .6rem; color: var(--soft); font-size: .92rem; }
 .practices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2.25rem var(--gap); }
 .practices p { margin-top: .4rem; color: var(--soft); max-width: 36rem; }
@@ -199,7 +196,7 @@ figcaption { margin-top: .6rem; color: var(--soft); font-size: .92rem; }
   .scene { background-image: url(./scene-narrow.webp); }
   .stage-in { padding-top: 3rem; }
   .stage-in::before { background: linear-gradient(0deg, #000000d9 24%, #0009 52%, #0000 74%); }
-  .practices, .shots { grid-template-columns: 1fr; }
+  .practices { grid-template-columns: 1fr; }
   .copy p { margin-top: .85rem; font-size: 1.05rem; }
   h1 { font-size: 2.1rem; }
   .cores { height: 48px; }
