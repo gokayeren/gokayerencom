@@ -1,9 +1,12 @@
 // Kutup gecesi: dağın içine gömülü kasa, donmuş göl ve kutup ışıkları.
 import * as THREE from 'three/webgpu'
-import { abs, color, exp, float, floor, fract, hash, length, mix, normalWorld, positionLocal, positionWorld, sin, smoothstep, step, time, uv, vec3 } from 'three/tsl'
+import { abs, cameraPosition, color, exp, float, floor, Fn, fract, hash, length, mix, positionLocal, positionWorld, sin, smoothstep, step, texture, time, uv, vec2, vec3 } from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { accent, cool, flakes, instances, noise, reflection, shadowed, solid, type Stop, type Tier, type World } from '../common.ts'
-import { dome, haze, lights, type Mood } from '../sky.ts'
+import { accent, cool, file, flakes, instances, load, noise, reflection, shadowed, solid, type Stop, type Tier, type World } from '../common.ts'
+import { aurora, dome, haze, lights, toward, type Mood } from '../sky.ts'
+import { COLS, GAIN, lamps, LOW, MOON, ROWS, SPAN, warp } from './snow.ts'
+
+const moon = toward(...MOON)
 
 export const polarStop: Stop = {
   from: { eye: [-60, 34, 96], look: [0, 16, 0] }, rest: { eye: [-15, 5.2, 47], look: [1, 17, -10] }, to: { eye: [0, 8.4, 15], look: [0, 8.4, -10] },
@@ -11,43 +14,38 @@ export const polarStop: Stop = {
 }
 const mood: Mood = {
   zenith: '#030812', horizon: '#12303e', glow: '#2b6a6a', light: '#a9d0ff', power: 2.5, fill: '#3f8f93', ground: '#0b1620', ambient: 0.95,
-  fog: 0.0032, thin: 0.02, sun: [31, 205], bloom: 0.6, night: 1,
+  fog: 0.0032, thin: 0.02, sun: MOON, bloom: 0.6, night: 1,
 }
-const hsh = (x: number, z: number) => { let h = Math.imul(x, 374761393) ^ Math.imul(z, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295 }
-const val = (x: number, z: number) => {
-  const X = Math.floor(x), Z = Math.floor(z), e = (v: number) => v * v * v * (v * (v * 6 - 15) + 10), u = e(x - X), v = e(z - Z)
-  const a = hsh(X, Z), b = hsh(X + 1, Z), c = hsh(X, Z + 1), d = hsh(X + 1, Z + 1)
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
-}
-const soft = (a: number, b: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
-/** Göl önde, dağ arkada; kapının önü düzdür. */
-function height(x: number, z: number) {
-  const shore = 27 + Math.sin(x * 0.07) * 3 + val(x * 0.09, 3) * 5
-  let ridge = 0, amp = 0.55, f = 0.016
-  for (let o = 0; o < 6; o++) { const n = 1 - Math.abs(val(x * f + 31.7, z * f + 11.3) * 2 - 1); ridge += n * n * amp; amp *= 0.48; f *= 2.07 }
-  const rise = soft(shore, shore - 9, z) * 3.4 + soft(2, -120, z) * (14 + ridge * 44) + soft(35, 130, Math.abs(x)) * soft(70, -40, z) * (5 + ridge * 30)
-  const drift = val(x * 0.12, z * 0.12) * 1.7 * soft(shore, shore - 14, z)
-  const apron = soft(17, 9, Math.abs(x)) * soft(-14, -4, z)
-  return -1.6 + rise * (1 - apron) + drift * (1 - apron) + apron * soft(shore, shore - 9, z) * 3.6
+/** İşlenmiş arazi: 16 bit yükseklik ağı. */
+const heights = async () => {
+  const r = await fetch(file('/polar/height.bin'))
+  if (!r.ok) throw new Error(`height.bin: ${r.status}`)
+  return new Uint16Array(await r.arrayBuffer())
 }
 
-export function polar(t: Tier): World {
+export async function polar(t: Tier): Promise<World> {
   const scene = new THREE.Scene(), low = t.level === 'low'
-  const n = low ? 150 : t.rich ? 300 : 210
-  const geo = new THREE.PlaneGeometry(520, 420, n, Math.round(n * 0.8)).rotateX(-Math.PI / 2)
-  const p = geo.attributes.position
-  // Ağ, kapının çevresinde sıklaşır.
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i) / 260, z = p.getZ(i) / 210; const X = x * Math.abs(x) ** 0.6 * 260, Z = (z < 0 ? -1 : 1) * Math.abs(z) ** 1.5 * 210 - 20; p.setXYZ(i, X, height(X, Z), Z) }
-  geo.computeVertexNormals()
-  const sm = solid(t, { roughness: 0.75 })
-  const grain = noise(positionWorld.mul(1.3)), broad = noise(positionWorld.mul(vec3(0.12, 0.3, 0.12)))
-  const cliff = smoothstep(0.7, 0.5, normalWorld.y.add(broad.sub(0.5).mul(0.35)).add(grain.sub(0.5).mul(0.16)))
-  const spark = step(0.985, hash(floor(positionWorld.x.mul(9)).add(floor(positionWorld.z.mul(9)).mul(331)).add(7000))).mul(low ? 0 : 0.9)
-  sm.colorNode = mix(color('#dfeaf3').mul(grain.mul(0.18).add(0.86)), mix(color('#1b242c'), color('#46525b'), noise(positionWorld.mul(vec3(0.5, 2.4, 0.5)))), cliff)
-  // Kapıdan kara vuran sıcak ışık.
-  const spill = exp(length(positionWorld.sub(vec3(0, 6, 4))).mul(-0.115)).mul(smoothstep(-4, 6, positionWorld.z))
-  sm.emissiveNode = color(accent).mul(spill).mul(0.62).add(color('#cfe9ff').mul(spark).mul(0.35).mul(float(1).sub(cliff)))
-  const land = shadowed(new THREE.Mesh(geo, sm))
+  const slim = innerWidth / innerHeight < 0.8
+  const [grid, skin, grain] = await Promise.all([heights(), load(`/polar/land${slim && !t.rich ? '-2k' : '-4k'}.webp`, { color: true, sharp: low ? 8 : 16 }), load('/polar/grain.webp', { sharp: low ? 2 : 8, tile: true })])
+  const skip = t.rich ? 1 : 2, nx = COLS / skip, nz = ROWS / skip
+  const at = (i: number, j: number) => grid[j * (COLS + 1) + i] / 65535 * SPAN + LOW
+  const geo = new THREE.PlaneGeometry(1, 1, nx, nz), p = geo.attributes.position
+  for (let j = 0, k = 0; j <= nz; j++) for (let i = 0; i <= nx; i++, k++) { const [x, z] = warp(i / nx * 2 - 1, j / nz * 2 - 1); p.setXYZ(k, x, at(i * skip, j * skip), z) }
+  geo.computeVertexNormals(); geo.computeBoundingSphere()
+  // Ay ışığı, gölge, kaya ve kar yüzeye işlenmiştir; burada yalnızca yakın plandaki dalga ve kristaller eklenir.
+  const sm = new THREE.MeshBasicNodeMaterial()
+  sm.colorNode = Fn(() => {
+    const spot: any = (positionWorld.xz as any).mul(vec2(1, -1)), line: any = positionWorld.sub(cameraPosition), away = line.length()
+    const near = texture(grain, spot.div(9)), wide: any = low ? vec3(0.5, 0.5, 0) : texture(grain, vec2(spot.x.mul(0.8).add(spot.y.mul(0.6)), spot.y.mul(0.8).sub(spot.x.mul(0.6))).div(37))
+    const tilt: any = (near.rg as any).sub(0.5).mul(exp(away.mul(-0.028))).add((wide.rg as any).sub(0.5).mul(exp(away.mul(-0.01)).mul(0.8)))
+    const relief: any = tilt.x.mul(-moon.x).add(tilt.y.mul(-moon.z)).mul(low ? 3.2 : 2.6).add(1)
+    const base: any = (texture(skin, uv()).rgb as any).mul(GAIN)
+    // Kristal yalnızca belli açıdan parlar: kamera kımıldadıkça yanıp söner.
+    const flash = smoothstep(0.62, 0.95, near.b).mul(smoothstep(0.6, 0.78, noise((positionWorld as any).mul(4).add(line.div(away).mul(26))))).mul(exp(away.mul(-0.045)))
+    return base.mul(relief.clamp(0.35, 1.9)).add(base.mul(flash).mul(7))
+  })()
+  const land = new THREE.Mesh(geo, sm)
+  land.castShadow = true
   scene.add(land)
 
   // Beton giriş: dağdan çıkan kama, içinde yuvarlak çelik kapı.
@@ -91,8 +89,8 @@ export function polar(t: Tier): World {
   scene.add(door)
 
   // Göle inen yolun lambaları.
-  const posts: THREE.Matrix4[] = [], heads: THREE.Matrix4[] = []
-  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const x = s * (7.6 - i * 0.15), z = 8 + i * 3.6, y = height(x, z); posts.push(new THREE.Matrix4().makeTranslation(x, y + 0.7, z)); heads.push(new THREE.Matrix4().makeTranslation(x, y + 1.5, z)) }
+  const posts: THREE.Matrix4[] = [], heads: THREE.Matrix4[] = [], ground = new THREE.Raycaster()
+  for (const [x, z] of lamps) { ground.set(new THREE.Vector3(x, 60, z), new THREE.Vector3(0, -1, 0)); const y = ground.intersectObject(land)[0]?.point.y ?? 0; posts.push(new THREE.Matrix4().makeTranslation(x, y + 0.7, z)); heads.push(new THREE.Matrix4().makeTranslation(x, y + 1.5, z)) }
   const lamp = new THREE.MeshBasicNodeMaterial(); lamp.colorNode = color('#ffb27a').mul(3)
   scene.add(instances(new THREE.CylinderGeometry(0.07, 0.09, 1.5, 6), solid(t, { color: '#2a3238' }), posts), instances(new THREE.SphereGeometry(0.2, 10, 8), lamp, heads))
 
@@ -106,9 +104,11 @@ export function polar(t: Tier): World {
   const ice = new THREE.Mesh(new THREE.PlaneGeometry(700, 500).rotateX(-Math.PI / 2), im)
   ice.receiveShadow = true
   if (r.target) ice.add(r.target)
-  scene.add(ice, dome(t, { aurora: true, stars: 0.9, disc: 2 }))
+  const sky = dome(t, { stars: 0.9, disc: 2 })
+  sky.add(aurora(t))
+  scene.add(ice, sky)
   scene.add(flakes(Math.round(34000 * Math.max(0.18, t.grains)), { box: [60, 36, 60], drift: [1.1, -1.5, 0.5], size: 0.07, tint: color('#dcefff').mul(0.5), sway: 0.6 }))
   scene.fogNode = haze()
   const light = lights(scene, mood, t.shadow, 62, [0, 6, -4], false)
-  return { scene, mood, light, update: (s) => { rings.forEach((g, i) => { g.rotation.z = s * [0.09, -0.15, 0.24][i] }); hub.rotation.z = Math.sin(s * 0.3) * 1.4 } }
+  return { scene, mood, light, update: (s) => { rings.forEach((g, i) => { g.rotation.z = s * [0.09, -0.15, 0.24][i] }); hub.rotation.z = Math.sin(s * 0.3) * 1.4 }, dispose: () => { for (const x of [skin, grain]) x.dispose() } }
 }

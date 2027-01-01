@@ -18,7 +18,7 @@ const precompress = (): Plugin => ({
   },
 })
 // Film ve dokuların içerik özeti: dosya değişince adresi de değişir, ara önbellekler eskisini gösteremez.
-const files = Object.fromEntries(['coast', 'world'].flatMap((d) => readdirSync(join(import.meta.dirname, 'public', d)).filter((f) => /\.(mp4|webp)$/.test(f))
+const files = Object.fromEntries(['coast', 'world', 'polar'].flatMap((d) => readdirSync(join(import.meta.dirname, 'public', d)).filter((f) => /\.(mp4|webp|bin)$/.test(f))
   .map((f) => [`/${d}/${f}`, createHash('sha1').update(readFileSync(join(import.meta.dirname, 'public', d, f))).digest('hex').slice(0, 8)])))
 export default defineConfig({
   define: { __FILES__: JSON.stringify(files) },

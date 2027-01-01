@@ -5,7 +5,7 @@ import {
   atan, cameraPosition, cross, dot, exp, float, floor, Fn, fract, hash, Loop, max, min, mix, normalize, positionLocal, positionWorld, pow,
   select, smoothstep, sqrt, step, texture, time, uv, varying, vec2, vec3,
 } from 'three/tsl'
-import { file, noise, sizeFor, type Shot, type Stop, type Tier, type World } from '../common.ts'
+import { load, noise, sizeFor, type Shot, type Stop, type Tier, type World } from '../common.ts'
 import { sunDir, type Mood } from '../sky.ts'
 import { axes, EXTENT, GAIN, place, R, views, type V3 } from './globe.ts'
 
@@ -52,28 +52,6 @@ const scatter = (steps: number, eye: any, dir: any, from: any, to: any): any => 
   return { light: glow.mul(betaR).mul(rayleigh).add(mist.mul(betaM).mul(min(mie, 6))).mul(11), pass: through(dr, dm) }
 }
 
-/** Açılış ve kapanış gökyüzünü paylaşır. */
-const shelf = new Map<string, Promise<THREE.Texture>>()
-const load = (name: string, tag: string, o: Parameters<typeof fetchMap>[2]) => {
-  const key = name + tag
-  if (!shelf.has(key)) { const job = fetchMap(name, tag, o); shelf.set(key, job); job.catch(() => shelf.delete(key)) }
-  return shelf.get(key)!
-}
-const fetchMap = async (name: string, tag: string, o: { color?: boolean; one?: boolean; sharp: number }) => {
-  // Görüntü ayrı bir iş parçacığında çözülür; büyük harita sayfayı kilitlemez.
-  const image = await new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).loadAsync(file(`/world/${name}${tag}.webp`))
-  const t = new THREE.Texture(image as any)
-  t.flipY = false
-  t.wrapS = THREE.RepeatWrapping
-  t.anisotropy = o.sharp
-  t.generateMipmaps = true
-  t.minFilter = THREE.LinearMipmapLinearFilter
-  if (o.color) t.colorSpace = THREE.SRGBColorSpace
-  if (o.one) t.format = THREE.RedFormat
-  t.needsUpdate = true
-  return t
-}
-
 /** Duraktaki bakışın eksenleri. */
 const gaze = (part: 0 | 1) => {
   const eye = new THREE.Vector3(...earthStops[part].rest.eye), aim = new THREE.Vector3(...earthStops[part].rest.look).sub(eye).normalize()
@@ -116,7 +94,7 @@ export async function earth(t: Tier, part: 0 | 1): Promise<World> {
   const tall = innerHeight * sizeFor(t, innerWidth, innerHeight), slim = innerWidth / innerHeight < 0.8
   const size = slim ? (tall > 1500 && !low ? '-4k' : '-2k') : tall > 1350 && t.level === 'high' ? '-6k' : '-4k'
   const [skin, band, moonMap] = await Promise.all([
-    load(`globe-${part}`, size, { color: true, sharp: low ? 4 : 16 }), load('stars', slim ? '-2k' : '-4k', { color: true, sharp: 1 }), load('moon', '', { color: true, sharp: 4 }),
+    load(`/world/globe-${part}${size}.webp`, { color: true, sharp: low ? 4 : 16 }), load(`/world/stars${slim ? '-2k' : '-4k'}.webp`, { color: true, sharp: 1 }), load('/world/moon.webp', { color: true, sharp: 4 }),
   ])
   scene.add(space(low, part, band))
 

@@ -28,6 +28,28 @@ declare const __FILES__: Record<string, string>
 /** Dosyanın içeriğine bağlı adresi. */
 export const file = (path: string) => `${path}?v=${__FILES__[path]}`
 
+type MapOptions = { color?: boolean; sharp: number; /** Her iki yönde yinelenir */ tile?: boolean }
+/** Hazır doku: aynı dosya sahneler arasında paylaşılır. */
+const shelf = new Map<string, Promise<THREE.Texture>>()
+export const load = (path: string, o: MapOptions) => {
+  if (!shelf.has(path)) { const job = fetchMap(path, o); shelf.set(path, job); job.catch(() => shelf.delete(path)) }
+  return shelf.get(path)!
+}
+const fetchMap = async (path: string, o: MapOptions) => {
+  // Görüntü ayrı bir iş parçacığında çözülür; büyük harita sayfayı kilitlemez.
+  const image = await new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).loadAsync(file(path))
+  const t = new THREE.Texture(image as any)
+  t.flipY = false
+  t.wrapS = THREE.RepeatWrapping
+  if (o.tile) t.wrapT = THREE.RepeatWrapping
+  t.anisotropy = o.sharp
+  t.generateMipmaps = true
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  if (o.color) t.colorSpace = THREE.SRGBColorSpace
+  t.needsUpdate = true
+  return t
+}
+
 /** Ekran için çizim oranı. */
 export const sizeFor = (t: Tier, w: number, h: number) => Math.min(Math.max(devicePixelRatio, t.over), t.dpr, Math.sqrt(t.pixels / Math.max(1, w * h)))
 

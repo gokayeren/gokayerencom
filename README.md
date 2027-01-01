@@ -25,4 +25,4 @@ npm run admin -- ad    # admin hesabı (parola terminalde sorulur) → /admin
 - **Veri:** SQLite (`DATA_DIR`, varsayılan `data/`). Haberlerin yalnızca başlığı, kısa tanıtımı ve bağlantısı saklanır.
 - **Ayarlar:** `SITE_URL`, `PORT`, `HOST`, `DATA_DIR`, `BEHIND_PROXY`, `NEWS_INTERVAL_MINUTES`.
 - **Yayın:** sunucuda `bash deploy.sh install`, sonra `bash deploy.sh update`. Bütün komutlar: `bash deploy.sh help`.
-- **Kaynaklar:** Şehir verisi © OpenStreetMap contributors (ODbL), yükseklik Mapzen/AWS Terrain Tiles. Dünya NASA GIBS (Blue Marble, Black Marble, VIIRS), Ay ve Samanyolu NASA SVS.
+- **Kaynaklar:** Şehir verisi © OpenStreetMap contributors (ODbL), yükseklik Mapzen/AWS Terrain Tiles; kutup sahnesindeki dağlar gerçek Lyngen Alpleri (Norveç; Kartverket verisi), `npm run polar` ile işlenir. Dünya NASA GIBS (Blue Marble, Black Marble, VIIRS), Ay ve Samanyolu NASA SVS.

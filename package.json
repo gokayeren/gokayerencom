@@ -15,7 +15,8 @@
     "admin": "node server/create-admin.ts",
     "icons": "node scripts/icons.mjs",
     "menu": "node scripts/menu.mjs",
-    "world": "node scripts/world.mjs"
+    "world": "node scripts/world.mjs",
+    "polar": "node scripts/polar.mjs"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.6",

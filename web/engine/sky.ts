@@ -1,7 +1,7 @@
 // Gökyüzü, sis ve ışık. Her sahnenin kendi havası vardır; aynı anda yalnızca biri çizilir.
 import * as THREE from 'three/webgpu'
 import {
-  cameraPosition, float, floor, fog, Fn, fract, hash, Loop, max, mix, normalize, positionLocal, positionWorld, pow, screenCoordinate, smoothstep, step, time, uniform, vec2, vec3, abs,
+  cameraPosition, float, floor, fog, Fn, fract, hash, Loop, max, mix, normalize, positionLocal, positionWorld, pow, screenCoordinate, sin, smoothstep, step, time, uniform, uv, vec2, vec3, abs,
 } from 'three/tsl'
 import { noise, type Tier } from './common.ts'
 
@@ -37,7 +37,7 @@ export const haze = () => Fn(() => {
   return fog(skyColor(normalize(vec3(dir.x, max(dir.y, 0.015), dir.z))), amount)
 })()
 
-export type Dome = { /** Hava yok: uzay ya da kapalı mekân */ space?: boolean; clouds?: number; aurora?: boolean; stars?: number; disc?: number }
+export type Dome = { /** Hava yok: uzay ya da kapalı mekân */ space?: boolean; clouds?: number; stars?: number; disc?: number }
 export function dome(t: Tier, o: Dome) {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false })
   m.colorNode = Fn(() => {
@@ -51,21 +51,6 @@ export function dome(t: Tier, o: Dome) {
     }
     c.addAssign(glow.mul(smoothstep(0.99972, 0.99988, toward)).mul(o.disc ?? 8))
     const grain = fract(hash(floor(screenCoordinate.x).add(floor(screenCoordinate.y).mul(4096))))
-    if (o.aurora) {
-      // Perde: gökyüzünde kıvrılan ince bir yüzey, altta parlak ve yukarı doğru sönen.
-      const steps = t.rich ? 22 : t.post ? 14 : 8
-      const sum = vec3(0).toVar()
-      Loop(steps, ({ i }: any) => {
-        const h: any = float(i).add(grain).div(steps)
-        const p: any = dir.xz.div(max(dir.y, 0.05)).mul(h.mul(0.55).add(0.85))
-        const bend = noise(vec3(p.mul(0.55), time.mul(0.018))).sub(0.5).mul(3.4)
-        const fold = noise(vec3(p.x.mul(0.45).add(bend), p.y.mul(0.8).add(time.mul(0.012)), 2.7))
-        const sheet = pow(max(float(1).sub(abs(fold.sub(0.5)).mul(7)), 0), 3)
-        const rays = noise((vec3 as any)(p.mul(6).add(bend), time.mul(0.12))).mul(0.9).add(0.35)
-        sum.addAssign((mix as any)(vec3(0.12, 0.95, 0.5), vec3(0.42, 0.16, 0.85), smoothstep(0.1, 0.9, h)).mul(sheet).mul(rays).mul(pow(float(1).sub(h), 1.6)))
-      })
-      c.addAssign(sum.div(steps).mul(2.9).mul(smoothstep(0.04, 0.26, dir.y)))
-    }
     if (o.clouds) {
       const flat: any = dir.xz.div(max(dir.y, 0.04))
       const cover = smoothstep(0.02, 0.2, dir.y)
@@ -99,6 +84,31 @@ export function dome(t: Tier, o: Dome) {
   mesh.renderOrder = 1
   mesh.name = 'dome'
   return mesh
+}
+
+/** Kutup ışıkları: gökyüzünde asılı, kıvrılan ince perdeler. Altı keskin ve yeşil, yukarı doğru morarıp söner. */
+export function aurora(t: Tier) {
+  const group = new THREE.Group(), parts = t.level === 'low' ? 200 : 360
+  // Uzaklık, sağa kayma, alt kenar, boy, kıvrım, parlaklık
+  for (const [i, [far, shift, base, tall, curl, gain]] of ([[640, -60, 285, 330, 130, 1], [860, 120, 620, 420, 190, 0.6]] as const).entries()) {
+    const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })
+    const s: any = uv().x, v: any = uv().y, slow = time.mul(0.05).add(i * 2.1)
+    const a = s.mul(9).add(i * 1.7)
+    const bend = sin(a.add(slow)).mul(0.6).add(sin(a.mul(2.3).sub(slow.mul(1.4))).mul(0.3)).add(sin(a.mul(5.1).add(slow.mul(2))).mul(0.11))
+    m.positionNode = vec3(s.sub(0.5).mul(2100).add(shift).add(sin(a.mul(1.7).add(slow)).mul(curl * 0.7)), v.mul(tall).add(base).add(sin(a.mul(0.55).add(slow)).mul(95)), float(-far).add(bend.mul(curl)).add(s.sub(0.5).pow(2).mul(1300)))
+    // Işınlar perde boyunca akar; güçlü olan daha yükseğe uzanır.
+    const ray: any = noise(vec3(s.mul(95), time.mul(0.11), i * 3)).mul(0.6).add(noise(vec3(s.mul(290), time.mul(0.2), i * 3 + 1)).mul(0.4))
+    const broad: any = smoothstep(0.4, 0.72, noise(vec3(s.mul(9).add(time.mul(0.03)), time.mul(0.04), i * 5 + 2)))
+    const reach: any = ray.mul(1.5).add(0.25)
+    const fall = smoothstep(0, 0.07, v).mul(v.div(reach).mul(-3.4).exp()).mul(smoothstep(1, 0.7, v))
+    const tint = mix(mix(vec3(0.24, 0.95, 0.56), vec3(0.1, 0.72, 0.68), smoothstep(0.1, 0.32, v)), vec3(0.45, 0.2, 0.9), smoothstep(0.22, 0.62, v))
+    m.colorNode = (tint as any).mul(fall).mul(ray.mul(1.3).add(0.2)).mul(broad.mul(0.94).add(0.06)).mul(smoothstep(0, 0.12, s)).mul(smoothstep(1, 0.88, s)).mul(gain * 0.8)
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, parts, 6), m)
+    mesh.frustumCulled = false
+    mesh.renderOrder = 2
+    group.add(mesh)
+  }
+  return group
 }
 
 const rad = THREE.MathUtils.degToRad
