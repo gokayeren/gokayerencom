@@ -25,8 +25,12 @@ export async function build(logger = true) {
     logger: logger && { level: 'warn' }, trustProxy: config.trusted,
     bodyLimit: 256 * 1024, requestTimeout: 30_000, routerOptions: { ignoreTrailingSlash: true, maxParamLength: 120 },
   })
+  app.decorateReply('secret', false)
   app.addHook('onRequest', async (req, reply) => {
     countRequest()
+    // Şifresiz gelen ziyaretçi https adresine taşınır. Cloudflare ziyaretçinin asıl bağlantısını cf-visitor ile bildirir.
+    const via = req.headers['cf-visitor']
+    if (config.secure && (via ? String(via).includes('"http"') : req.headers['x-forwarded-proto'] === 'http')) return reply.code(301).header('cache-control', 'no-store').redirect(config.siteUrl + req.url, 301)
     reply.headers({
       'content-security-policy': csp, 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'DENY',
       'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
@@ -35,9 +39,9 @@ export async function build(logger = true) {
     })
     if (limited(`request:${req.ip}`, 600, 60_000)) return reply.code(429).header('retry-after', '60').type('text/plain; charset=utf-8').send('Too many requests')
   })
-  // Panel sayfaları sıkıştırılmaz: gizli değer ile kullanıcı girdisi aynı yanıtta bulunabilir.
+  // Admin sayfaları sıkıştırılmaz: gizli değer ile kullanıcı girdisi aynı yanıtta bulunabilir.
   app.addHook('onSend', async (req, reply, body) => {
-    if (typeof body !== 'string' || body.length < 1000 || req.url.startsWith('/admin') || reply.hasHeader('content-encoding')) return body
+    if (typeof body !== 'string' || body.length < 1000 || (reply as any).secret || reply.hasHeader('content-encoding')) return body
     const accept = String(req.headers['accept-encoding'] ?? '')
     const kind = /\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : ''
     reply.header('vary', 'accept-encoding')
@@ -83,7 +87,7 @@ export async function build(logger = true) {
     reply.hijack()
   })
 
-  app.get('/robots.txt', async (_q, reply) => reply.type('text/plain; charset=utf-8').send(`User-agent: *\nDisallow: /admin\nDisallow: /api/\n\nSitemap: ${config.siteUrl}/sitemap.xml\n`))
+  app.get('/robots.txt', async (_q, reply) => reply.type('text/plain; charset=utf-8').send(`User-agent: *\nDisallow: /api/\n\nSitemap: ${config.siteUrl}/sitemap.xml\n`))
   app.get('/.well-known/security.txt', async (_q, reply) => reply.type('text/plain; charset=utf-8').send(`Contact: mailto:${site.email}\nExpires: ${new Date(started.getTime() + 300 * 86400_000).toISOString()}\nPreferred-Languages: en, tr\nCanonical: ${config.siteUrl}/.well-known/security.txt\n`))
   app.get('/sitemap.xml', async (_q, reply) => {
     const posts = all<Entry>(`SELECT * FROM entry WHERE kind = 'post' AND ${live} ORDER BY published DESC LIMIT 1000`)

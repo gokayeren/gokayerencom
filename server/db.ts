@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS admin (
   totp TEXT, totp_step INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS session (
   id TEXT PRIMARY KEY, admin_id INTEGER NOT NULL REFERENCES admin(id) ON DELETE CASCADE,
-  csrf TEXT NOT NULL, expires INTEGER NOT NULL);
+  csrf TEXT NOT NULL, expires INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS source (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, url TEXT NOT NULL UNIQUE, topic TEXT NOT NULL,
   active INTEGER NOT NULL DEFAULT 1, auto INTEGER NOT NULL DEFAULT 1,
@@ -28,9 +28,13 @@ CREATE TABLE IF NOT EXISTS entry (
   published INTEGER NOT NULL, created INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS entry_list ON entry(status, published DESC);
 CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS cv (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, rev INTEGER NOT NULL UNIQUE, started INTEGER NOT NULL, saved INTEGER NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS audit (
   id INTEGER PRIMARY KEY, at INTEGER NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '');
 `)
+
+if (!db.prepare('PRAGMA table_info(session)').all().some((c: any) => c.name === 'seen')) db.exec('ALTER TABLE session ADD COLUMN seen INTEGER NOT NULL DEFAULT 0')
 
 export type Entry = {
   id: number; kind: 'news' | 'post'; source_name: string | null; url: string | null; slug: string | null

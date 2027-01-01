@@ -1,6 +1,8 @@
-// Panel hesabı yalnızca sunucunun terminalinden açılır: npm run admin -- username
+// Tek admin hesabı yalnızca sunucunun terminalinden açılır: npm run admin -- username
+// Yeniden çalıştırmak parolayı, gizli bağlantıyı ve iki adımlı girişi sıfırlar; bütün oturumlar kapanır.
 import { createInterface } from 'node:readline'
-import { hashPassword } from './auth.ts'
+import { hashPassword, newDoor } from './auth.ts'
+import { config } from './config.ts'
 import { audit, run } from './db.ts'
 
 const username = process.argv[2]
@@ -13,8 +15,9 @@ const ask = (q: string) => new Promise<string>((done) => {
 })
 const password = await ask('Password (at least 12 characters): ')
 if (password.length < 12) { console.error('The password must be at least 12 characters.'); process.exit(1) }
-run(`INSERT INTO admin(username, password) VALUES(?, ?)
-  ON CONFLICT(username) DO UPDATE SET password = excluded.password`, username, await hashPassword(password))
-run('DELETE FROM session')
+if ((await ask('Password again: ')) !== password) { console.error('The passwords do not match. Nothing was changed.'); process.exit(1) }
+const hash = await hashPassword(password)
+run('DELETE FROM admin')
+run('INSERT INTO admin(username, password) VALUES(?, ?)', username, hash)
 audit('account', `${username} saved`)
-console.log(`${username} is ready. Sign in at /admin`)
+console.log(`\n${username} is ready. Open this private link once in each browser you use, and share it with nobody:\n\n  ${config.siteUrl}/admin/open/${newDoor()}\n\nAfter signing in, scan the code with your authenticator app.`)

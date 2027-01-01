@@ -9,7 +9,7 @@ import { html, json, prose, type Raw } from './html.ts'
 type Manifest = Record<string, { file: string; css?: string[]; imports?: string[] }>
 export const manifest: Manifest = JSON.parse(readFileSync(join(config.dist, '.vite', 'manifest.json'), 'utf8'))
 const main = manifest['main.ts']
-export const assets = { js: `/${main.file}`, css: `/${main.css![0]}`, admin: `/${manifest['admin.css'].file}`, wide: `/${manifest['scene.webp'].file}`, tall: `/${manifest['scene-narrow.webp'].file}` }
+export const assets = { js: `/${main.file}`, css: `/${main.css![0]}`, admin: `/${manifest['admin.css'].file}`, wide: `/${manifest['scene.webp'].file}`, tall: `/${manifest['scene-narrow.webp'].file}`, cvJs: `/${manifest['cv/editor.ts'].file}`, cvCss: `/${manifest['cv/editor.css'].file}` }
 
 /** Görselin içeriğine bağlı adresi: görsel değişince adresi de değişir. */
 const file = (path: string) => `${path}?v=${createHash('sha1').update(readFileSync(join(config.dist, path))).digest('hex').slice(0, 8)}`

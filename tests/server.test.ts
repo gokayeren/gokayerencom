@@ -10,22 +10,27 @@ process.env.SITE_URL = 'http://localhost:5999'
 process.env.BEHIND_PROXY = '1'
 const { build } = await import('../server/app.ts')
 const { db, one, run } = await import('../server/db.ts')
-const { hashPassword, newTotpSecret, totp, matchTotp } = await import('../server/auth.ts')
+const { hashPassword, newDoor, newTotpSecret, saveTotp, totp, matchTotp } = await import('../server/auth.ts')
 const { balance, parseFeed, assertPublic } = await import('../server/news.ts')
 const { html, prose } = await import('../server/html.ts')
+const { seal, unseal } = await import('../server/vault.ts')
 
 const origin = 'http://localhost:5999'
 const type = 'application/x-www-form-urlencoded'
 let app: Awaited<ReturnType<typeof build>>
-before(async () => { app = await build(false); run('INSERT INTO admin(username, password) VALUES(?, ?)', 'deneme', await hashPassword('yalniz-test-parolasi')) })
+const secret = newTotpSecret(), door = `door=${newDoor()}`
+before(async () => { app = await build(false); run('INSERT INTO admin(id, username, password) VALUES(1, ?, ?)', 'deneme', await hashPassword('yalniz-test-parolasi')); saveTotp(1, secret, 0) })
 after(async () => { await app.close(); db.close(); rmSync(dir, { recursive: true }) })
 const send = (url: string, form: Record<string, string>, headers: Record<string, string> = {}, ip = '10.1.1.1') =>
-  app.inject({ method: 'POST', url, payload: new URLSearchParams(form).toString(), headers: { 'content-type': type, origin, ...headers }, remoteAddress: ip })
+  app.inject({ method: 'POST', url, payload: new URLSearchParams(form).toString(), headers: { 'content-type': type, origin, cookie: door, ...headers }, remoteAddress: ip })
+const now = () => totp(secret, Math.floor(Date.now() / 30_000))
 const enter = async (extra = {}, ip?: string) => {
-  const r = await send('/admin/login', { user: 'deneme', password: 'yalniz-test-parolasi', ...extra }, {}, ip)
-  return { code: r.statusCode, cookie: String(r.headers['set-cookie'] ?? '').split(';')[0] }
+  run('UPDATE admin SET totp_step = 0')
+  const r = await send('/admin/login', { user: 'deneme', password: 'yalniz-test-parolasi', code: now(), ...extra }, {}, ip)
+  return { code: r.statusCode, cookie: `${door}; ${String(r.headers['set-cookie'] ?? '').split(';')[0]}` }
 }
 const csrfOf = async (cookie: string) => (await app.inject({ url: '/admin', headers: { cookie } })).body.match(/name="csrf" value="([^"]+)"/)![1]
+const save = (cookie: string, body: object, headers = {}) => app.inject({ method: 'POST', url: '/admin/cv', payload: JSON.stringify(body), headers: { 'content-type': 'application/json', origin, cookie, ...headers } })
 
 test('ana sayfa güvenlik başlıkları, tek h1 ve arama verisiyle gelir', async () => {
   const r = await app.inject('/')
@@ -52,14 +57,14 @@ test('manifest, robots, site haritası, akış, güvenlik ve çevrimdışı uçl
   for (const i of m.icons) assert.equal((await app.inject(i.src)).statusCode, 200, i.src)
   for (const u of ['/favicon.ico', '/favicon.svg', '/apple-touch-icon.png', '/og.jpg', '/work/coast-golden.webp', '/menu/engine.webp', '/coast/tour-wide.mp4', '/coast/scene.json', '/world/globe-0-4k.webp', '/polar/land-4k.webp', '/polar/height.bin', '/offline', '/health', '/privacy'])
     assert.equal((await app.inject(u)).statusCode, 200, u)
-  assert.match((await app.inject('/robots.txt')).body, /Disallow: \/admin/)
+  assert.doesNotMatch((await app.inject('/robots.txt')).body, /admin/)
   assert.match((await app.inject('/sitemap.xml')).body, /<loc>http:\/\/localhost:5999\/news<\/loc>/)
   assert.match((await app.inject('/feed.xml')).body, /<rss version="2.0">/)
   assert.match((await app.inject('/.well-known/security.txt')).body, /^Contact: mailto:/)
   assert.match((await app.inject('/sw.js')).body, /offline/)
 })
 test('panel oturumsuz açılmaz; başka kaynaktan ve jetonsuz istek reddedilir', async () => {
-  assert.equal((await app.inject('/admin')).statusCode, 303)
+  assert.equal((await app.inject({ url: '/admin', headers: { cookie: door } })).headers.location, '/admin/login')
   assert.equal((await send('/admin/login', {}, { origin: 'https://baska.example' })).statusCode, 403)
   const { cookie } = await enter()
   assert.equal((await send('/admin/post/new', { title: 'a', body: 'b' }, { cookie })).statusCode, 403)
@@ -90,7 +95,7 @@ test('sahne saati ve sisi admin ayarından gelir, geçersiz değer yazılmaz', a
 })
 test('site tümüyle İngilizcedir; logo, ayar kutusu ve GitHub bağlantısı yoktur', async () => {
   for (const u of ['/', '/news', '/privacy', '/yok', '/offline', '/admin/login']) {
-    const { body } = await app.inject(u)
+    const { body } = await app.inject({ url: u, headers: { cookie: door } })
     assert.match(body, /<html lang="en">/)
     assert.doesNotMatch(body.replace('Gökay Eren', ''), /[çğıöşüÇĞİÖŞÜ]|github|class="console"|class="brand"/i, u)
   }
@@ -101,13 +106,11 @@ test('çıkıştan sonra eski çerez geçmez', async () => {
   assert.equal((await app.inject({ url: '/admin', headers: { cookie } })).statusCode, 303)
 })
 test('iki adımlı doğrulama açılınca kodsuz ve aynı kodla ikinci giriş olmaz', async () => {
-  const secret = newTotpSecret()
-  run('UPDATE admin SET totp = ?, totp_step = 0', secret)
-  const code = totp(secret, Math.floor(Date.now() / 30_000))
-  assert.equal((await enter({}, '10.1.1.2')).code, 401)
-  assert.equal((await enter({ code }, '10.1.1.2')).code, 303)
-  assert.equal((await enter({ code }, '10.1.1.2')).code, 401)
-  run('UPDATE admin SET totp = NULL')
+  assert.equal((await enter({ code: '' }, '10.1.1.2')).code, 401)
+  const form = { user: 'deneme', password: 'yalniz-test-parolasi', code: now() }
+  run('UPDATE admin SET totp_step = 0')
+  assert.equal((await send('/admin/login', form, {}, '10.1.1.2')).statusCode, 303)
+  assert.equal((await send('/admin/login', form, {}, '10.1.1.2')).statusCode, 401)
 })
 test('doğrulama kodu RFC 6238 değerini üretir', () => {
   const rfc = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'
@@ -149,4 +152,78 @@ test('uydurma adres göndermek giriş sınırını aşmaz', async () => {
   for (let i = 0; i < 7; i++) last = (await attempt(`203.0.113.${i}`, '198.51.100.7')).statusCode
   assert.equal(last, 429)
   assert.equal((await attempt('203.0.113.1', '198.51.100.8')).statusCode, 401)
+})
+
+test('gizli bağlantı açılmamışsa admin yoktur: yanıt bilinmeyen adresle birebir aynıdır', async () => {
+  const shape = (r: any) => { const { date: _d, 'content-length': _l, ...h } = r.headers; return [r.statusCode, h, r.body] }
+  const none = shape(await app.inject('/boyle-bir-sayfa-yok'))
+  const { cookie } = await enter({}, '10.1.1.9')
+  for (const url of ['/admin', '/admin/login', '/admin/cv', '/admin/cv/state', '/admin/cv/versions', '/admin/settings', '/admin/two-step', '/admin/yok', '/admin/open/yanlis'])
+    for (const c of ['', 'door=yanlis', cookie.split('; ')[1]]) assert.deepEqual(shape(await app.inject({ url, headers: { cookie: c } })), none, `${url} ${c}`)
+  for (const url of ['/admin/login', '/admin/cv']) assert.deepEqual(shape(await app.inject({ method: 'POST', url, payload: {}, headers: { origin } })), none, url)
+  const r = await app.inject(`/admin/open/${door.slice(5)}`)
+  assert.equal(r.headers.location, '/admin/cv')
+  assert.match(String(r.headers['set-cookie']), /HttpOnly/)
+  assert.equal(r.headers['cache-control'], 'no-store')
+})
+test('iki adımlı giriş kurulmadan hiçbir sayfa açılmaz', async () => {
+  const { cookie } = await enter({}, '10.1.1.9')
+  run('UPDATE admin SET totp = NULL')
+  for (const url of ['/admin', '/admin/cv', '/admin/cv/state', '/admin/cv/versions', '/admin/settings', '/admin/sources']) assert.equal((await app.inject({ url, headers: { cookie } })).headers.location, '/admin/two-step', url)
+  const setup = await app.inject({ url: '/admin/two-step', headers: { cookie } })
+  const fresh = setup.body.match(/<code>([A-Z2-7 ]+)<\/code>/)![1].replace(/ /g, ''), csrf = setup.body.match(/name="csrf" value="([^"]+)"/)![1]
+  assert.match(setup.body, /<svg/)
+  assert.equal((await send('/admin/two-step', { csrf, code: '000000' }, { cookie })).headers.location, '/admin/two-step?n=code')
+  assert.equal((await send('/admin/two-step', { csrf, code: totp(fresh, Math.floor(Date.now() / 30_000)) }, { cookie })).headers.location, '/admin/cv')
+  assert.ok(!one<{ totp: string }>('SELECT totp FROM admin')!.totp.includes(fresh))
+  assert.equal((await app.inject({ url: '/admin/cv', headers: { cookie } })).statusCode, 200)
+  saveTotp(1, secret, 0)
+})
+test('CV şifreli saklanır, yalnızca oturumla okunur, bilinmeyen alan ve zararlı görsel yazılmaz', async () => {
+  const { cookie } = await enter({}, '10.1.1.9'), csrf = await csrfOf(cookie)
+  const data = { name: 'Deneme Adı</script><script>alert(1)</script>', photoData: 'javascript:alert(1)', photoZ: 99, gizli: 'x', exp: [{ r: 'Görev', z: 'fazla' }] }
+  assert.equal((await save(cookie, { csrf: 'yanlis', base: 0, data })).statusCode, 403)
+  assert.equal((await save(cookie, { csrf, base: 0, data }, { origin: 'https://baska.example' })).statusCode, 403)
+  assert.equal((await save(door, { csrf, base: 0, data })).statusCode, 401)
+  assert.deepEqual((await save(cookie, { csrf, base: 0, data })).json(), { rev: 1 })
+  assert.equal((await save(cookie, { csrf, base: 0, data: { name: 'Eski ekran' } })).statusCode, 409)
+  const row = one<{ data: string }>('SELECT data FROM cv')!
+  assert.ok(!Buffer.from(row.data, 'base64').toString('utf8').includes('Deneme'))
+  const page = (await app.inject({ url: '/admin/cv', headers: { cookie } })).body
+  assert.doesNotMatch(page, /<script>alert/)
+  const cv = JSON.parse(page.match(/id="data">(.*?)<\/script>/s)![1]).data
+  assert.deepEqual([cv.name, cv.photoData, cv.photoZ, cv.gizli, cv.exp], [data.name, '', 3, undefined, [{ r: 'Görev', o: '', p: '', y: '', b: '' }]])
+  assert.equal((await app.inject({ url: '/admin/cv/state', headers: { cookie: door } })).statusCode, 401)
+  // Zorla yazma önceki sürümü geçmişte bırakır.
+  assert.deepEqual((await save(cookie, { csrf, base: 0, force: true, data: { name: 'Yeni' } })).json(), { rev: 2 })
+  const list = (await app.inject({ url: '/admin/cv/versions', headers: { cookie } })).json()
+  assert.equal(list.length, 2)
+  assert.equal((await app.inject({ url: `/admin/cv/versions/${list[1].id}`, headers: { cookie } })).json().name, data.name)
+})
+test('kullanılmayan ve süresi dolan oturum kapanır', async () => {
+  const { cookie } = await enter({}, '10.1.1.9')
+  run('UPDATE session SET seen = ?', Date.now() - 3 * 3600_000)
+  assert.equal((await app.inject({ url: '/admin/cv', headers: { cookie } })).headers.location, '/admin/login')
+  run('UPDATE session SET seen = ?, expires = ?', Date.now(), Date.now() - 1)
+  assert.equal((await app.inject({ url: '/admin/cv', headers: { cookie } })).headers.location, '/admin/login')
+})
+test('şifreli kayıt değiştirilirse ya da başka türden gelirse açılmaz', () => {
+  const s = seal('gizli', 'cv'), broken = Buffer.from(s, 'base64')
+  broken[broken.length - 1] ^= 1
+  assert.equal(unseal(s, 'cv'), 'gizli')
+  assert.notEqual(s, seal('gizli', 'cv'))
+  assert.throws(() => unseal(s, 'totp'))
+  assert.throws(() => unseal(broken.toString('base64'), 'cv'))
+})
+test('şifresiz gelen ziyaretçi https adresine taşınır', async () => {
+  const { config } = await import('../server/config.ts')
+  Object.assign(config, { secure: true, siteUrl: 'https://localhost' })
+  try {
+    for (const headers of [{ 'cf-visitor': '{"scheme":"http"}' }, { 'x-forwarded-proto': 'http' }] as Record<string, string>[]) {
+      const r = await app.inject({ url: '/news?topic=AI', headers })
+      assert.deepEqual([r.statusCode, r.headers.location], [301, 'https://localhost/news?topic=AI'])
+    }
+    assert.equal((await app.inject({ url: '/', headers: { 'cf-visitor': '{"scheme":"https"}', 'x-forwarded-proto': 'http' } })).statusCode, 200)
+    assert.equal((await app.inject('/health')).statusCode, 200)
+  } finally { Object.assign(config, { secure: false, siteUrl: origin }) }
 })

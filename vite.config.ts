@@ -23,5 +23,5 @@ const files = Object.fromEntries(['coast', 'world', 'polar'].flatMap((d) => read
 export default defineConfig({
   define: { __FILES__: JSON.stringify(files) },
   root: 'web', publicDir: '../public', plugins: [precompress()],
-  build: { outDir: '../dist', emptyOutDir: true, manifest: true, target: 'es2023', assetsInlineLimit: 0, chunkSizeWarningLimit: 1200, modulePreload: { polyfill: false }, rollupOptions: { input: ['web/main.ts', 'web/admin.css'] } },
+  build: { outDir: '../dist', emptyOutDir: true, manifest: true, target: 'es2023', assetsInlineLimit: 0, chunkSizeWarningLimit: 1200, modulePreload: { polyfill: false }, rollupOptions: { input: ['web/main.ts', 'web/admin.css', 'web/cv/editor.ts', 'web/cv/editor.css'] } },
 })

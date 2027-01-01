@@ -7,7 +7,7 @@ npm ci
 npm run build
 npm start              # http://localhost:5005
 npm test
-npm run admin -- ad    # admin hesabı (parola terminalde sorulur) → /admin
+npm run admin -- ad    # tek admin hesabı: parolayı sorar, gizli giriş bağlantısını yazar; yeniden çalıştırmak hepsini yeniler
 ```
 
 | Klasör | İçerik |
@@ -25,4 +25,6 @@ npm run admin -- ad    # admin hesabı (parola terminalde sorulur) → /admin
 - **Veri:** SQLite (`DATA_DIR`, varsayılan `data/`). Haberlerin yalnızca başlığı, kısa tanıtımı ve bağlantısı saklanır.
 - **Ayarlar:** `SITE_URL`, `PORT`, `HOST`, `DATA_DIR`, `BEHIND_PROXY`, `NEWS_INTERVAL_MINUTES`.
 - **Yayın:** sunucuda `bash deploy.sh install`, sonra `bash deploy.sh update`. Bütün komutlar: `bash deploy.sh help`.
+- **Admin:** Gizli bağlantıyı açmamış tarayıcıya `/admin` sıradan 404 verir. Parola ve iki adımlı giriş zorunludur.
+- **CV:** `/admin/cv`. Veri AES-256-GCM ile şifreli saklanır; anahtar (`DATA_KEY`) sunucudaki `.env` dosyasındadır, `deploy.sh` ilk seferde üretir. Bu depoya kişisel bilgi yazılmaz.
 - **Kaynaklar:** Şehir verisi © OpenStreetMap contributors (ODbL), yükseklik Mapzen/AWS Terrain Tiles; kutup sahnesindeki dağlar gerçek Lyngen Alpleri (Norveç; Kartverket verisi), `npm run polar` ile işlenir. Dünya NASA GIBS (Blue Marble, Black Marble, VIIRS), Ay ve Samanyolu NASA SVS.

@@ -22,3 +22,4 @@ td { overflow-wrap: anywhere; } td form { display: flex; flex-wrap: wrap; gap: .
 small { display: block; color: var(--soft); } .err { color: light-dark(#a3201b, #ff9a92); }
 code { font-size: 1.05rem; user-select: all; }
 @media (max-width: 760px) { thead { display: none; } tr { display: block; padding: .6rem 0; border-bottom: 1px solid var(--line); } td { display: block; border: 0; padding: .15rem 0; } }
+.qr { width: 15rem; max-width: 100%; } .qr svg { display: block; width: 100%; height: auto; border-radius: 6px; }

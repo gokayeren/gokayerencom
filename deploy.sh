@@ -24,6 +24,8 @@ wire() {
   owner=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$APP" 2>/dev/null || true)
   [[ -z "$owner" || "$owner" == "$PWD" ]] || fail "Site zaten $owner klasöründen çalışıyor. Komutu orada çalıştırın."
   [[ -n "$(value SITE_URL)" ]] || put SITE_URL https://gokayeren.com
+  # Gizli kayıtların anahtarı: bir kez üretilir. Silinirse şifreli CV bir daha açılamaz.
+  [[ -n "$(value DATA_KEY)" ]] || put DATA_KEY "$(head -c 32 /dev/urandom | base64 -w 0)"
   if [[ -z "$(value APP_PORT)" ]]; then
     # Kurulu site hangi porttaysa orada kalır; yoksa ilk boş port alınır.
     port=$(docker port "$APP" 3000/tcp 2>/dev/null | sed -n '1s/.*://p' || true)
@@ -140,7 +142,7 @@ case "${1:-update}" in
 bash deploy.sh install       ilk kurulum
 bash deploy.sh update        GitHub'daki son sürümü yayına alır
 bash deploy.sh auto on|off   her yeni commit'i kendiliğinden yayına alır
-bash deploy.sh admin AD      site yöneticisi hesabı açar
+bash deploy.sh admin AD      yönetici parolasını ve gizli giriş bağlantısını yeniler
 bash deploy.sh status        durum
 TXT
   ;;

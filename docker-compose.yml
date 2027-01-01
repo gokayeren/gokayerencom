@@ -8,6 +8,7 @@ services:
     environment:
       SITE_URL: ${SITE_URL:-https://gokayeren.com}
       BEHIND_PROXY: "1"
+      DATA_KEY: ${DATA_KEY:?bash deploy.sh release}
       NEWS_INTERVAL_MINUTES: ${NEWS_INTERVAL_MINUTES:-60}
     volumes:
       - site_data:/data
