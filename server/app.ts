@@ -34,7 +34,7 @@ export async function build(logger = true) {
     reply.headers({
       'content-security-policy': csp, 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'DENY',
       'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
-      'cross-origin-opener-policy': 'same-origin', 'cross-origin-resource-policy': req.url === '/og.jpg' ? 'cross-origin' : 'same-origin',
+      'cross-origin-opener-policy': 'same-origin', 'cross-origin-resource-policy': req.url.split('?')[0] === '/og.jpg' ? 'cross-origin' : 'same-origin',
       ...(config.secure ? { 'strict-transport-security': 'max-age=31536000; includeSubDomains' } : {}),
     })
     if (limited(`request:${req.ip}`, 600, 60_000)) return reply.code(429).header('retry-after', '60').type('text/plain; charset=utf-8').send('Too many requests')

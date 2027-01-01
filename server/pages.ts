@@ -28,7 +28,7 @@ const thumb = (id: string) => html`<img src="${thumbs[id]}" width="800" height="
 type Page = { /** Paylaşımlarda görünen başlık; sekme başlığı her sayfada site adıdır */ title: string; description: string; path: string; body: Raw; scene?: boolean; index?: boolean; ld?: unknown; type?: string }
 export function layout(p: Page) {
   const url = config.siteUrl + p.path
-  const image = `${config.siteUrl}/og.jpg`
+  const image = config.siteUrl + file('/og.jpg')
   const onNews = p.path.startsWith('/news')
   return '<!doctype html>\n' + html`<html lang="en">
 <head>
@@ -41,7 +41,7 @@ ${p.index === false ? html`<meta name="robots" content="noindex">` : html`<link 
 <meta name="color-scheme" content="dark">
 <meta property="og:type" content="${p.type ?? 'website'}"><meta property="og:locale" content="en_US"><meta property="og:site_name" content="${site.name}">
 <meta property="og:title" content="${p.title}"><meta property="og:description" content="${p.description}"><meta property="og:url" content="${url}">
-<meta property="og:image" content="${image}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="The Earth from space at sunrise with city lights and the Milky Way, a real-time 3D scene">
+<meta property="og:image" content="${image}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="The opening screen of ${site.name}: ${hero.title} beside the Earth seen from space">
 <meta name="twitter:card" content="summary_large_image">
 ${icon}<link rel="apple-touch-icon" href="${file('/apple-touch-icon.png')}"><link rel="manifest" href="/manifest.webmanifest">
 <link rel="alternate" type="application/rss+xml" title="${site.name} news" href="/feed.xml">

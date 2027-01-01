@@ -14,6 +14,7 @@
     "test": "node --test 'tests/*.test.ts'",
     "admin": "node server/create-admin.ts",
     "icons": "node scripts/icons.mjs",
+    "og": "node scripts/og.mjs",
     "menu": "node scripts/menu.mjs",
     "world": "node scripts/world.mjs",
     "polar": "node scripts/polar.mjs"
