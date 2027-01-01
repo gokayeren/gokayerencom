@@ -5,7 +5,7 @@ import {
   acos, atan, cameraPosition, cross, dot, exp, float, floor, Fn, fract, hash, If, Loop, max, min, mix, normalize, positionLocal, positionWorld, pow,
   select, smoothstep, sqrt, step, texture, time, uniform, uv, vec2, vec3,
 } from 'three/tsl'
-import { noise, type Shot, type Stop, type Tier, type World } from '../common.ts'
+import { file, noise, type Shot, type Stop, type Tier, type World } from '../common.ts'
 import { sunDir, type Mood } from '../sky.ts'
 
 const R = 10
@@ -68,7 +68,7 @@ const load = (name: string, tag: string, o: Parameters<typeof fetchMap>[2]) => {
 }
 const fetchMap = async (name: string, tag: string, o: { color?: boolean; one?: boolean; sharp: number }) => {
   // Görüntü ayrı bir iş parçacığında çözülür; 8K harita sayfayı kilitlemez.
-  const image = await new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).loadAsync(`/world/${name}${tag}.webp`)
+  const image = await new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).loadAsync(file(`/world/${name}${tag}.webp`))
   const t = new THREE.Texture(image as any)
   t.flipY = false
   t.wrapS = THREE.RepeatWrapping

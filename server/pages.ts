@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { config } from './config.ts'
@@ -9,6 +10,9 @@ type Manifest = Record<string, { file: string; css?: string[]; imports?: string[
 export const manifest: Manifest = JSON.parse(readFileSync(join(config.dist, '.vite', 'manifest.json'), 'utf8'))
 const main = manifest['main.ts']
 export const assets = { js: `/${main.file}`, css: `/${main.css![0]}`, admin: `/${manifest['admin.css'].file}` }
+
+/** Görselin içeriğine bağlı adresi: görsel değişince adresi de değişir. */
+const file = (path: string) => `${path}?v=${createHash('sha1').update(readFileSync(join(config.dist, path))).digest('hex').slice(0, 8)}`
 
 const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' })
 export const date = (t: number) => html`<time datetime="${new Date(t).toISOString()}">${day.format(t)}</time>`
@@ -52,10 +56,10 @@ ${p.ld ? html`<script type="application/ld+json">${json(p.ld)}</script>` : ''}
 const system = (s: System) => html`<article class="system"><h4>${s.title}</h4><div><p>${s.text}</p>
 <ul class="stack" aria-label="Technologies used">${s.stack.map((t) => html`<li>${t}</li>`)}</ul></div></article>`
 
-const shot = (name: string, w: number, h: number, alt: string, text: string, wide = false) => html`<figure${wide ? html` class="wide"` : ''}><img src="/work/${name}.webp" srcset="/work/${name}-small.webp ${Math.round(w / 2)}w, /work/${name}.webp ${w}w" sizes="${wide ? '(max-width: 1440px) 92vw, 82rem' : '(max-width: 699px) 92vw, 41rem'}" width="${w}" height="${h}" loading="lazy" decoding="async" alt="${alt}"><figcaption>${text}</figcaption></figure>`
+const shot = (name: string, w: number, h: number, alt: string, text: string, wide = false) => html`<figure${wide ? html` class="wide"` : ''}><img src="${file(`/work/${name}.webp`)}" srcset="${file(`/work/${name}-small.webp`)} ${Math.round(w / 2)}w, ${file(`/work/${name}.webp`)} ${w}w" sizes="${wide ? '(max-width: 1440px) 92vw, 82rem' : '(max-width: 699px) 92vw, 41rem'}" width="${w}" height="${h}" loading="lazy" decoding="async" alt="${alt}"><figcaption>${text}</figcaption></figure>`
 const shots = html`<div class="shots">
 ${shot('coast-golden', 3840, 2160, 'A palm-lined seaside promenade in low golden sunlight, rendered in 3D', 'Golden hour on the promenade.', true)}
-${shot('coast-sunset', 2560, 1440, 'A red evening sky over the promenade and its flower beds, rendered in 3D', 'Sunset, with the sun where it really stands in July.')}
+${shot('coast-sunset', 2560, 1440, 'The sun going down behind the hills across the bay, seen from the promenade, rendered in 3D', 'Sunset, with the sun where it really stands in July.')}
 ${shot('coast-night', 2560, 1440, 'The promenade at dusk with a lit café and street lamps, rendered in 3D', 'After sunset, windows and street lamps take over.')}
 </div><p class="credit">All three are straight from the engine, with no retouching. Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap contributors</a>. Elevation: Mapzen, AWS Terrain Tiles. Earth, Moon and star imagery: NASA.</p>`
 

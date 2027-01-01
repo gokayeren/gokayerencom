@@ -24,6 +24,10 @@ export const tiers: Record<Level, Tier> = {
   high: { level: 'high', shadow: 2048, grains: 1, mirror: 0.5, post: true, rich: true, dpr: 2, over: 1.25, pixels: 3840 * 2160 },
 }
 
+declare const __FILES__: Record<string, string>
+/** Dosyanın içeriğine bağlı adresi. */
+export const file = (path: string) => `${path}?v=${__FILES__[path]}`
+
 /** Ekran için çizim oranı. */
 export const sizeFor = (t: Tier, w: number, h: number) => Math.min(Math.max(devicePixelRatio, t.over), t.dpr, Math.sqrt(t.pixels / Math.max(1, w * h)))
 

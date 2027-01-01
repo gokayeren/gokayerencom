@@ -28583,7 +28583,7 @@ async function GS(n = "/data/") {
   ]);
   return new HS(t, new Float32Array(i), new Uint8Array(s), new Int16Array(r));
 }
-const Ir = 25, Ha = 84, VS = 18 * 60 + 40, WS = 20 * 60 + 13, XS = new Date(Date.UTC(2026, 6, 20, 9));
+const Ir = 25, Ha = 49, VS = 18 * 60 + 40, WS = 20 * 60 + 13, XS = new Date(Date.UTC(2026, 6, 20, 9));
 async function YS(n, e) {
   const t = new Wx({ canvas: n, powerPreference: "high-performance", antialias: !1, stencil: !1, preserveDrawingBuffer: !!e.film });
   t.shadowMap.enabled = !0, t.shadowMap.type = pd, t.toneMapping = rs, I2(!1), e.film && Object.assign(ei, { mirror: 1 });

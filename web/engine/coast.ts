@@ -1,6 +1,6 @@
 // Sahil turu: CPIG'in kendi motoru. Tur her cihazda çekilmiş filmiyle anında açılır; güçlü kartta canlı motor
 // hazır olunca aynı yerden devralır, yavaş kalırsa film geri gelir.
-import { sizeFor, type Tier } from './common.ts'
+import { file, sizeFor, type Tier } from './common.ts'
 
 type View = {
   /** Görünürlük, 0..1 */ show(v: number): void
@@ -73,14 +73,14 @@ function live(o: Live) {
   })
 }
 
-/** Film kaydırmayla ileri geri sarılır; sık anahtar kareli olduğu için her kareye anında gidilir. */
+/** Film kaydırmayla, canlı kameranın yumuşaklığında ileri geri sarılır; sık anahtar kareli olduğu için her kareye anında gidilir. */
 function film(o: Options): View {
   const video = document.createElement('video'), tall = o.beside.clientWidth < o.beside.clientHeight
   video.className = 'coast'
   video.muted = video.playsInline = true
   video.preload = 'none'
-  video.poster = `/coast/tour-${tall ? 'tall' : 'wide'}.webp`
-  video.src = `/coast/tour-${tall ? 'tall' : 'wide'}.mp4`
+  video.poster = file(`/coast/tour-${tall ? 'tall' : 'wide'}.webp`)
+  video.src = file(`/coast/tour-${tall ? 'tall' : 'wide'}.mp4`)
   o.beside.after(video)
   let goal = o.at, at = o.at
   const seek = () => {
@@ -96,7 +96,7 @@ function film(o: Options): View {
     show(v) { if (v > 0 && !asked) { asked = true; video.preload = 'auto'; video.load() } video.style.opacity = String(v); video.style.visibility = v > 0 ? 'visible' : 'hidden' },
     travel(p) { goal = p },
     point() {},
-    frame(dt) { at += (goal - at) * (1 - Math.exp(-dt * 6)); seek() },
+    frame(dt) { at += (goal - at) * (1 - Math.exp(-dt * 2.6)); seek() },
     run() {}, resize() {},
     dispose() { video.removeAttribute('src'); video.load(); video.remove() },
   }
