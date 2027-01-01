@@ -48,7 +48,7 @@ function startScene(canvas: HTMLCanvasElement) {
   const guess = (): Level => {
     const asked = query.get('quality') as Level
     if (levels.includes(asked)) return asked
-    const saved = localStorage.getItem('quality') as Level
+    const saved = localStorage.getItem('level') as Level
     if (levels.includes(saved)) return saved
     const memory = (navigator as any).deviceMemory ?? 8, cores = navigator.hardwareConcurrency ?? 4
     if (matchMedia('(pointer: coarse)').matches) return memory >= 6 && cores >= 8 ? 'medium' : 'low'
@@ -84,7 +84,7 @@ function startScene(canvas: HTMLCanvasElement) {
     e.onSlow = () => {
       const lower = levels[levels.indexOf(level) - 1]
       if (!lower || query.has('quality')) { e.onSlow = undefined; return }
-      localStorage.setItem('quality', lower)
+      localStorage.setItem('level', lower)
       reboot(lower)
     }
     measure(); e.jump(position()); travel()

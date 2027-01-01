@@ -1,6 +1,6 @@
 // Sahne sistemi: sayfa kaydıkça duraklar arasında geçer, yalnızca gerekli sahneleri kurar ve hızı dengeler.
 import * as THREE from 'three/webgpu'
-import { dot, float, fract, max, mix, pass, positionGeometry, renderOutput, screenCoordinate, screenSize, screenUV, smoothstep, time, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
+import { dot, float, fract, mix, pass, positionGeometry, renderOutput, screenCoordinate, screenSize, screenUV, smoothstep, time, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js'
@@ -8,6 +8,7 @@ import { godrays } from 'three/addons/tsl/display/GodraysNode.js'
 import { sharpen } from 'three/addons/tsl/display/SharpenNode.js'
 import { openCoast } from './coast.ts'
 import { cpuLoad, noise, ray, sizeFor, tiers, type Level, type Shot, type Stop, type Tier, type World } from './common.ts'
+import { grade } from './grade.ts'
 import { bloomGain, wear } from './sky.ts'
 import { earth, earthStops } from './worlds/earth.ts'
 import { mind, mindStop } from './worlds/mind.ts'
@@ -85,8 +86,7 @@ export class Engine {
     const tier = tiers[level]
     const renderer = new THREE.WebGPURenderer({ canvas, antialias: !tier.post, forceWebGL, powerPreference: 'high-performance' })
     await renderer.init()
-    renderer.toneMapping = THREE.ACESFilmicToneMapping
-    renderer.toneMappingExposure = 1.12
+    grade(renderer)
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = THREE.PCFShadowMap
     renderer.info.autoReset = false
@@ -107,7 +107,8 @@ export class Engine {
       const c = p.getTextureNode(), depth = p.getTextureNode('depth')
       const clean = float(1).sub(this.veil)
       let rgb: any = c.rgb
-      if (tier.rich) {
+      if (tier.rich && !w.light) rgb = sharpen(c, 0.5).rgb
+      else if (tier.rich) {
         const shade = ao(depth, null as any, camera)
         shade.resolutionScale = 0.5
         shade.radius.value = 1.6
@@ -122,14 +123,12 @@ export class Engine {
         }
       }
       const line = new THREE.RenderPipeline(renderer)
-      const vignette = smoothstep(1.1, 0.35, uv().sub(0.5).length()).mul(0.3).add(0.7)
+      const vignette = smoothstep(1.1, 0.35, uv().sub(0.5).length()).mul(0.16).add(0.84)
       const lit = rgb.add(bloom(c, 1, 0.6, 0.85).rgb.mul(bloomGain)).mul(vignette)
-      // Renk düzeni: doygunluk ton eşlemeden önce artar, açık tonlar solmaz.
-      const rich = max(mix(vec3(dot(lit, vec3(0.2126, 0.7152, 0.0722))), lit, 1.2), 0)
       // Ekran 8 bittir; yarım adımlık gürültü koyu geçişlerdeki bantları siler.
       const grain = fract(fract(dot(screenCoordinate.xy.add(fract(time).mul(61)), vec2(0.06711056, 0.00583715))).mul(52.9829189)).sub(0.5).div(200)
       line.outputColorTransform = false
-      line.outputNode = vec4(renderOutput(vec4(rich, 1)).rgb.add(grain), 1)
+      line.outputNode = vec4(renderOutput(vec4(lit, 1)).rgb.add(grain), 1)
       return line
     }
   }
