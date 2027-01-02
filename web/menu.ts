@@ -71,26 +71,34 @@ const release = (e: TouchEvent) => {
 sheet.addEventListener('touchend', release)
 sheet.addEventListener('touchcancel', release)
 
-// Önizleme: farenin veya klavyenin üzerinde durduğu bölümün sahnesi.
-const peek = $<HTMLElement>('.peek')!, picture = $<HTMLElement>('.peek-pic', peek)!, text = $<HTMLElement>('p', peek)!
+// Önizleme: farenin veya klavyenin üzerinde durduğu bölümün sahnesi ve kısa ayrıntıları.
+const peek = $<HTMLElement>('.peek')!, picture = $<HTMLElement>('.peek-pic', peek)!, text = $<HTMLElement>('.peek-text', peek)!
+/** Görseller sayfa açıldıktan sonra bir kez yüklenir ve hazır bekler; üzerine gelince indirme beklenmez. */
+const pictures = new Map<HTMLAnchorElement, HTMLImageElement>()
+function gather() {
+  if (pictures.size) return
+  for (const a of links) {
+    const src = cardOf(a)?.querySelector('img')?.getAttribute('src')
+    if (!src) continue
+    const img = new Image(); img.alt = ''; img.decoding = 'async'; img.src = src
+    pictures.set(a, img); picture.append(img)
+  }
+}
+const wide = matchMedia('(min-width: 861px)')
+const ready = () => { if (wide.matches && !(navigator as any).connection?.saveData) gather() }
+if (document.readyState === 'complete') ready(); else addEventListener('load', ready)
+wide.addEventListener('change', ready)
 let shown: HTMLAnchorElement | null = null, leave = 0
 function preview(a: HTMLAnchorElement) {
   clearTimeout(leave)
   const card = cardOf(a)
   if (!card || a === shown) return
-  const src = card.querySelector('img')?.getAttribute('src'), cold = !shown
+  const cold = !shown
   shown = a
-  peek.classList.toggle('bare', !src)
-  text.textContent = card.querySelector('.lead')!.textContent
-  if (src) {
-    const img = new Image(); img.alt = ''; img.src = src
-    void img.decode().catch(() => {}).then(() => {
-      if (shown !== a) return
-      picture.append(img)
-      if (!still && !cold) img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240 })
-      setTimeout(() => { while (picture.children.length > 1 && picture.lastElementChild === img) picture.firstElementChild!.remove() }, 260)
-    })
-  }
+  gather()
+  peek.classList.toggle('bare', !pictures.has(a))
+  for (const [l, img] of pictures) img.classList.toggle('on', l === a)
+  text.replaceChildren(...[...card.children].filter((e) => e.tagName !== 'IMG').map((e) => e.cloneNode(true)))
   const r = a.getBoundingClientRect(), w = peek.offsetWidth, edge = 16
   if (cold) { peek.style.transition = 'none' }
   peek.style.setProperty('--x', `${Math.min(document.documentElement.clientWidth - w - edge, Math.max(edge, r.left + r.width / 2 - w / 2))}px`)

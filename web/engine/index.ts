@@ -25,6 +25,8 @@ const still: Shot = { eye: [0, 0, 1], look: [0, 0, 0] }
 const coastStop: Stop = { from: still, rest: still, to: still, veil: '#3a4650' }
 const plan: [name: string, stop: Stop][] = [['earth', earthStops[0]], ['coast', coastStop], ['mind', mindStop], ['line', lineStop], ['hall', hallStop], ['polar', polarStop], ['home', earthStops[1]]]
 const end = plan.length - 1
+/** Açık sahnede eğimin hareket payı */
+const ROOM = { left: 0.12, right: 0.12, up: 0.08, down: 0.08 }
 const ease = (v: number) => v * v * (3 - 2 * v)
 
 export class Engine {
@@ -52,6 +54,9 @@ export class Engine {
   private settle = 2
   private mouse = new THREE.Vector2()
   private lean = new THREE.Vector2()
+  /** Telefonun eğimi ve kameranın ona yumuşakça uyan hâli */
+  private slant = new THREE.Vector2()
+  private sway = new THREE.Vector2()
   private eye = new THREE.Vector3()
   private look = new THREE.Vector3()
   private a = new THREE.Vector3()
@@ -202,6 +207,7 @@ export class Engine {
   setLoad(n: number) { cpuLoad.value += (n - cpuLoad.value) * 0.5 }
   point(x: number, y: number) { this.mouse.set(x, y); if (this.current === 'coast') this.worlds.get('coast')?.coast?.point(x, y) }
   leave() { this.mouse.set(0, 0) }
+  tilt(x: number, y: number) { this.slant.set(x, y) }
   private redraw() {
     if (this.running) return
     if (this.still) this.at = this.goal
@@ -246,10 +252,10 @@ export class Engine {
     this.look.set(...stop.rest.look).lerp(this.b.set(...side.look), w)
     const narrow = this.camera.aspect < 0.8, line = this.a.copy(this.look).sub(this.eye), dist = line.length()
     if (narrow) this.eye.addScaledVector(line, -(stop.back ?? 0.25) * (1 - Math.abs(k)))
-    // İmleç ve zaman kamerayı uzaklıkla orantılı, çok hafif oynatır.
-    const right = this.b.set(-line.z, 0, line.x).normalize()
-    this.eye.addScaledVector(right, (this.lean.x * 0.035 + Math.sin(t * 0.13) * 0.018) * dist)
-    this.eye.y += (this.lean.y * 0.018 + Math.sin(t * 0.17) * 0.006) * dist
+    // İmleç ve zaman kamerayı uzaklıkla orantılı, çok hafif oynatır; telefonun eğimi daha belirgindir.
+    const right = this.b.set(-line.z, 0, line.x).normalize(), room = stop.sway ?? ROOM
+    this.eye.addScaledVector(right, (this.lean.x * 0.035 + this.sway.x * (this.sway.x < 0 ? room.left : room.right) + Math.sin(t * 0.13) * 0.018) * dist)
+    this.eye.y += (this.lean.y * 0.018 + this.sway.y * (this.sway.y < 0 ? room.down : room.up) + Math.sin(t * 0.17) * 0.006) * dist
     this.camera.position.copy(this.eye)
     this.camera.lookAt(this.look)
     this.camera.updateMatrixWorld()
@@ -282,9 +288,10 @@ export class Engine {
       this.at += (this.goal - this.at) * (1 - Math.exp(-dt * 4.5))
     }
     this.lean.lerp(this.mouse, 1 - Math.exp(-dt * 3))
+    this.sway.lerp(this.slant, 1 - Math.exp(-dt * 9))
     if (!this.worlds.has(plan[Math.round(this.at)][0])) void this.need(Math.round(this.at))
     this.place(this.at, now / 1000)
-    if (this.current === 'coast') this.worlds.get('coast')?.coast?.frame(dt)
+    if (this.current === 'coast') { const c = this.worlds.get('coast')?.coast; c?.tilt(this.sway.x, this.sway.y); c?.frame(dt) }
     if (!this.covered) this.render()
     this.measure(now)
   }

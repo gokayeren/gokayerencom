@@ -61,7 +61,7 @@ export const ray = uniform(new THREE.Vector3(0, 1, 0))
 
 export type Shot = { eye: [number, number, number]; look: [number, number, number] }
 /** Bir durağın kamerası: geliş, bekleyiş ve gidiş. */
-export type Stop = { from: Shot; rest: Shot; to: Shot; /** Geçişte ekranı kaplayan bulutun rengi */ veil: string; /** Dar ekranda uzaklaşma */ back?: number }
+export type Stop = { from: Shot; rest: Shot; to: Shot; /** Geçişte ekranı kaplayan bulutun rengi */ veil: string; /** Dar ekranda uzaklaşma */ back?: number; /** Telefonun eğimi kamerayı en çok ne kadar kaydırır (uzaklığın oranı): duvar, zemin ve rafların içine girmeyecek kadar */ sway?: { left: number; right: number; up: number; down: number } }
 export type World = { scene: THREE.Scene; mood: import('./sky.ts').Mood; light: THREE.DirectionalLight | null; update?: (t: number) => void; rays?: boolean; /** Kendi motoruyla çizilen sahne */ coast?: import('./coast.ts').Coast; dispose?: () => void }
 
 // Piksel başına gürültü hesaplamak yerine hazır bir hacim örneklenir: zayıf kartta da ucuzdur.

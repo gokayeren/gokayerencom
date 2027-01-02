@@ -10,7 +10,7 @@ const moon = toward(...MOON)
 
 export const polarStop: Stop = {
   from: { eye: [-60, 34, 96], look: [0, 16, 0] }, rest: { eye: [-15, 5.2, 47], look: [1, 17, -10] }, to: { eye: [0, 8.4, 15], look: [0, 8.4, -10] },
-  veil: '#16303a', back: 0.35,
+  veil: '#16303a', sway: { left: 0.12, right: 0.12, up: 0.06, down: 0 }, back: 0.35,
 }
 const mood: Mood = {
   zenith: '#030812', horizon: '#12303e', glow: '#2b6a6a', light: '#a9d0ff', power: 2.5, fill: '#3f8f93', ground: '#0b1620', ambient: 0.95,

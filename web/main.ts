@@ -1,6 +1,7 @@
 import './style.css'
 import type { Engine, Level } from './engine/index.ts'
 import { place } from './menu.ts'
+import { watchTilt } from './tilt.ts'
 
 const $ = <T extends Element>(s: string, root: ParentNode = document) => root.querySelector<T>(s)
 const nf = new Intl.NumberFormat('en-US')
@@ -104,7 +105,9 @@ function startScene(canvas: HTMLCanvasElement) {
 
   addEventListener('pointermove', (e) => engine?.point((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), { passive: true })
   document.addEventListener('pointerleave', () => engine?.leave())
-  addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') engine?.leave() })
+  // Parmak kalkınca ya da dokunuş kaydırmaya dönüşünce kamera ortaya döner.
+  for (const type of ['pointerup', 'pointercancel'] as const) addEventListener(type, (e) => { if (e.pointerType !== 'mouse') engine?.leave() })
+  if (!still) watchTilt((x, y) => engine?.tilt(x, y))
   document.addEventListener('visibilitychange', () => (document.hidden ? engine?.stop() : engine?.start()))
 
   // Önce sayfa okunur hâle gelir, 3D sonra yüklenir. Veri tasarrufu açıksa sabit görüntü kalır.

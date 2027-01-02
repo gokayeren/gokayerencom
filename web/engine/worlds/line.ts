@@ -9,7 +9,7 @@ import { dome, haze, lights, type Mood } from '../sky.ts'
 
 export const lineStop: Stop = {
   from: { eye: [-24, 9, 17], look: [-6, 1.5, 0] }, rest: { eye: [-9.4, 4.1, 8.6], look: [-0.4, 1.75, -0.6] }, to: { eye: [4, 2.6, 5.2], look: [14, 1.6, -1] },
-  veil: '#1a2530', back: 0.32,
+  veil: '#1a2530', sway: { left: 0.14, right: 0.015, up: 0.08, down: 0.06 }, back: 0.32,
 }
 const mood: Mood = {
   zenith: '#0a1017', horizon: '#1d2c39', glow: '#ffc48a', light: '#ffe9d2', power: 2.7, fill: '#9fc3e0', ground: '#1a1410', ambient: 0.5,

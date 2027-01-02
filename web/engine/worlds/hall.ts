@@ -7,7 +7,7 @@ import { dome, haze, lights, type Mood } from '../sky.ts'
 
 export const hallStop: Stop = {
   from: { eye: [0, 5.4, 58], look: [0, 4.2, 20] }, rest: { eye: [-1.5, 3.1, 25], look: [0.5, 3.9, -8] }, to: { eye: [0, 3.4, -18], look: [0, 3.8, -60] },
-  veil: '#12222b', back: 0.16,
+  veil: '#12222b', sway: { left: 0.035, right: 0.08, up: 0.04, down: 0.04 }, back: 0.16,
 }
 const mood: Mood = {
   zenith: '#0b161d', horizon: '#1f3a47', glow: '#6fb4c8', light: '#d8f0ff', power: 1.5, fill: '#a8d4e8', ground: '#0c1418', ambient: 1.3,

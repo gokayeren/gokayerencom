@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { config } from './config.ts'
 import { domains, facts, hero, method, site, type Domain, type System } from './content.ts'
-import type { Entry } from './db.ts'
+import { all, type Entry } from './db.ts'
 import { html, json, prose, type Raw } from './html.ts'
 
 type Manifest = Record<string, { file: string; css?: string[]; imports?: string[] }>
@@ -24,6 +24,11 @@ const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', ye
 export const date = (t: number) => html`<time datetime="${new Date(t).toISOString()}">${day.format(t)}</time>`
 
 const thumb = (id: string) => html`<img src="${thumbs[id]}" width="800" height="450" alt="" loading="lazy" decoding="async">`
+
+/** Önizlemenin üzerindeki kısa ayrıntılar */
+const points = (list: string[]) => list.length ? html`<span class="points">${list.map((t) => html`<span>${t}</span>`)}</span>` : ''
+/** Son haber başlıkları. Hata sayfası da bu menüyü kullanır; veritabanı açılmasa bile menü gelir. */
+const headlines = () => { try { return all<{ title: string }>("SELECT title FROM entry WHERE status = 'published' ORDER BY published DESC LIMIT 3").map((e) => e.title) } catch { return [] } }
 
 type Page = { /** Paylaşımlarda görünen başlık; sekme başlığı her sayfada site adıdır */ title: string; description: string; path: string; body: Raw; scene?: boolean; index?: boolean; ld?: unknown; type?: string }
 export function layout(p: Page) {
@@ -54,10 +59,10 @@ ${p.ld ? html`<script type="application/ld+json">${json(p.ld)}</script>` : ''}
 <a class="skip" href="#content">Skip to content</a>
 <header class="top">
 <nav aria-label="Main menu"><ul id="menu">${p.scene ? '' : html`<li><a href="/">Home</a></li>`}${domains.map((d) => html`<li><a href="/#${d.id}">${d.nav}</a></li>`)}<li><a href="/news"${onNews ? html` aria-current="page"` : ''}>News</a></li><li><a href="/#contact">Contact</a></li></ul><span class="glide" aria-hidden="true"><i></i></span></nav>
-<div class="peek" aria-hidden="true"><div class="peek-pic"></div><p></p></div>
+<div class="peek" aria-hidden="true"><div class="peek-pic"></div><div class="peek-text"></div></div>
 </header>
 <div class="dock"><button class="dock-open" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="sheet"><span class="dock-icon" aria-hidden="true"></span><span class="dock-name">Menu</span><span class="sr">, open menu</span></button>${p.scene ? html`<button class="dock-next" type="button" aria-label="Next section"></button>` : html`<a class="dock-home" href="/">Home</a>`}</div>
-<dialog class="cards" id="sheet" aria-label="Menu"><nav aria-label="Sections"><ul>${domains.map((d) => html`<li><a href="/#${d.id}">${thumb(d.id)}<span class="name">${d.nav}</span><span class="lead">${d.lead.split('. ')[0].replace(/\.?$/, '.')}</span></a></li>`)}<li><a href="/news"${onNews ? html` aria-current="page"` : ''}><span class="name">News</span><span class="lead">Tech news from official sources.</span></a></li><li><a href="/#contact">${thumb('contact')}<span class="name">Contact</span><span class="lead">Have a project? Tell me about it.</span></a></li></ul></nav><button class="sheet-close" type="button">Close</button></dialog>
+<dialog class="cards" id="sheet" aria-label="Menu"><nav aria-label="Sections"><ul>${domains.map((d) => html`<li><a href="/#${d.id}">${thumb(d.id)}<span class="name">${d.nav}</span><span class="lead">${d.lead.split('. ')[0].replace(/\.?$/, '.')}</span>${points(d.practices.map((p) => p.title))}</a></li>`)}<li><a href="/news"${onNews ? html` aria-current="page"` : ''}><span class="name">News</span><span class="lead">Tech news from official sources.</span>${points(headlines())}</a></li><li><a href="/#contact">${thumb('contact')}<span class="name">Contact</span><span class="lead">Have a project? Tell me about it.</span>${points([site.email])}</a></li></ul></nav><button class="sheet-close" type="button">Close</button></dialog>
 <main id="content">${p.body}</main>
 <footer class="foot"><ul><li><a href="mailto:${site.email}">${site.email}</a></li><li><a href="/feed.xml">RSS</a></li><li><a href="/privacy">Privacy</a></li></ul></footer>
 </body></html>`
