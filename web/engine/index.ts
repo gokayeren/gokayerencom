@@ -31,6 +31,13 @@ const ROOM = { left: 0.12, right: 0.12, up: 0.08, down: 0.08 }
 const STROLL = 0.14
 const ease = (v: number) => v * v * (3 - 2 * v)
 
+/** WebGPU'nun tamamı var mı? Eski telefon kartlarındaki uyumluluk kipinde three.js gölge için geçersiz kod üretir ve
+ *  gölge alan hiçbir nesne çizilmez; o kartlarda WebGL 2 kullanılır. */
+const fullGPU = async () => {
+  const adapter = await (navigator as any).gpu?.requestAdapter({ featureLevel: 'compatibility', powerPreference: 'high-performance' }).catch(() => null)
+  return !!adapter?.features.has('core-features-and-limits')
+}
+
 export class Engine {
   onStats?: (s: Stats) => void
   onSlow?: () => void
@@ -93,7 +100,7 @@ export class Engine {
 
   static async create(canvas: HTMLCanvasElement, level: Level, look: Look, still: boolean, start: number, forceWebGL = false) {
     const tier = tiers[level]
-    const renderer = new THREE.WebGPURenderer({ canvas, antialias: !tier.post, forceWebGL, powerPreference: 'high-performance' })
+    const renderer = new THREE.WebGPURenderer({ canvas, antialias: !tier.post, forceWebGL: forceWebGL || !(await fullGPU()), powerPreference: 'high-performance' })
     await renderer.init()
     grade(renderer)
     renderer.shadowMap.enabled = true

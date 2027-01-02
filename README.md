@@ -20,7 +20,7 @@ npm run admin -- ad    # tek admin hesabı: parolayı sorar, gizli giriş bağla
 | `scripts/world.mjs` | Dünya, Ay ve yıldız verisini hazırlar → `public/world/` (`npm run world`) |
 | `public/` | İkonlar ve açılış görselleri (`npm run icons`) |
 
-- **3D:** Three.js ile WebGPU, desteklenmiyorsa WebGL 2. Kalite cihaza göre seçilir ve kare hızına göre ayarlanır.
+- **3D:** Three.js ile WebGPU; desteklenmiyorsa ya da yalnızca uyumluluk kipi varsa WebGL 2. Kalite cihaza göre seçilir ve kare hızına göre ayarlanır.
   Denemek için `?quality=low|medium|high` ve `?renderer=webgl`. Kordon turunun başlangıç saati `?hour=19`.
 - **Kordon turu:** güçlü ekran kartında ayrı iş parçacığında canlı çalışır; diğer cihazlarda aynı turun filmi kaydırmayla ilerler.
 - **Telefon eğimi:** `web/tilt.ts` dönüşü okur, bütün sahneler aynı kamera kaymasını kullanır, kordon turu eğimle ileri geri yürür; sahnenin hareket payı `Stop.sway` ile sınırlanır. iPhone izni ilk dokunuşta sorar. Hareketi azaltma ayarı açıksa çalışmaz.
