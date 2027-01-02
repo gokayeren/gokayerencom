@@ -6,7 +6,6 @@ type View = {
   /** Görünürlük, 0..1 */ show(v: number): void
   /** Tur ilerlemesi, 0..1 */ travel(p: number): void
   point(x: number, y: number): void
-  /** Telefonun eğimi, -1..1 */ tilt(x: number, y: number): void
   frame(dt: number): void
   run(on: boolean): void
   /** Yerini canlı motora bırakırken söner */ leave?(): void
@@ -33,7 +32,7 @@ export function openCoast(o: Options): Coast {
   }
   return {
     get live() { return !!real }, get fps() { return view.fps },
-    show(v) { seen = v; view.show(v) }, travel(p) { at = p; view.travel(p) }, point: (x, y) => view.point(x, y), tilt: (x, y) => view.tilt(x, y),
+    show(v) { seen = v; view.show(v) }, travel(p) { at = p; view.travel(p) }, point: (x, y) => view.point(x, y),
     frame: (dt) => view.frame(dt), run(v) { on = v; view.run(v) }, resize: (w, h) => view.resize(w, h),
     dispose() { gone = true; view.dispose() },
   }
@@ -53,7 +52,6 @@ function live(o: Live) {
       show(v) { canvas.style.opacity = String(v); canvas.style.visibility = v > 0 ? 'visible' : 'hidden' },
       travel(p) { if (Math.abs(p - sent) > 0.0004) worker.postMessage({ type: 'travel', at: (sent = p) }) },
       point: (x, y) => worker.postMessage({ type: 'point', x, y: -y }),
-      tilt(x, y) { if (x || y) coast.point(x, y) },
       frame() {},
       run(on) { if (on !== running) { running = on; slow = 0; worker.postMessage({ type: 'run', on }) } },
       resize(a, b) { width = a; height = b; worker.postMessage({ type: 'size', w: a, h: b, dpr: dpr() }) },
@@ -85,7 +83,7 @@ function film(o: Options): View {
   video.poster = file(`/coast/tour-${tall ? 'tall' : 'wide'}.webp`)
   video.src = file(`/coast/tour-${tall ? 'tall' : 'wide'}.mp4`)
   o.beside.after(video)
-  let goal = o.at, at = o.at, zoom = 0
+  let goal = o.at, at = o.at
   const seek = () => {
     const end = video.duration
     if (!end || video.seeking) return
@@ -99,12 +97,6 @@ function film(o: Options): View {
     show(v) { if (v > 0 && !asked) { asked = true; video.preload = 'auto'; video.load() } video.style.opacity = String(v); video.style.visibility = v > 0 ? 'visible' : 'hidden' },
     travel(p) { goal = p },
     point() {},
-    // Film eğimle kayar; kenarı görünmesin diye ilk eğimle birlikte yavaşça biraz büyür.
-    tilt(x, y) {
-      if (!zoom && !x && !y) return
-      zoom += (0.08 - zoom) * 0.06
-      video.style.transform = `translate(${(-x * zoom * 50).toFixed(3)}%, ${(y * zoom * 50).toFixed(3)}%) scale(${(1 + zoom).toFixed(4)})`
-    },
     frame(dt) { at += (goal - at) * (1 - Math.exp(-dt * 2.6)); seek() },
     run() {}, resize() {},
     leave() { video.classList.add('leaving'); video.style.opacity = '0'; video.style.visibility = 'hidden' },

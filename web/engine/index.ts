@@ -27,6 +27,8 @@ const plan: [name: string, stop: Stop][] = [['earth', earthStops[0]], ['coast', 
 const end = plan.length - 1
 /** Açık sahnede eğimin hareket payı */
 const ROOM = { left: 0.12, right: 0.12, up: 0.08, down: 0.08 }
+/** Eğimin sahil turunda yürüttüğü en uzak yer, turun oranı (0,14 = 3,4 m) */
+const STROLL = 0.14
 const ease = (v: number) => v * v * (3 - 2 * v)
 
 export class Engine {
@@ -57,6 +59,8 @@ export class Engine {
   /** Telefonun eğimi ve kameranın ona yumuşakça uyan hâli */
   private slant = new THREE.Vector2()
   private sway = new THREE.Vector2()
+  /** Eğim algılayıcısı çalışıyor mu; 0'dan 1'e yumuşakça geçer */
+  private held = 0
   private eye = new THREE.Vector3()
   private look = new THREE.Vector3()
   private a = new THREE.Vector3()
@@ -201,6 +205,12 @@ export class Engine {
     this.idle = hidden
     if (this.still) this.redraw()
   }
+  /** Turun o anki yeri. Kaydırma yolu belirler; telefon öne ya da sağa eğilince oradan ileri, geri ya da sola eğilince geri yürünür. */
+  private stroll() {
+    const lean = THREE.MathUtils.clamp(-this.sway.x - this.sway.y, -1, 1), room = STROLL * this.held
+    // Turun iki ucunda da eğime yer kalsın diye kaydırmanın payı daralır.
+    return this.tour * (1 - 2 * room) + room * (1 + lean)
+  }
   /** Sahil bölümü içindeki kaydırma, 0..1 */
   walk(p: number) { this.tour = Math.min(1, Math.max(0, p)); if (this.still) this.redraw() }
   jump(s: number) { this.goal = this.at = s; this.redraw() }
@@ -256,6 +266,7 @@ export class Engine {
     const right = this.b.set(-line.z, 0, line.x).normalize(), room = stop.sway ?? ROOM
     this.eye.addScaledVector(right, (this.lean.x * 0.035 + this.sway.x * (this.sway.x < 0 ? room.left : room.right) + Math.sin(t * 0.13) * 0.018) * dist)
     this.eye.y += (this.lean.y * 0.018 + this.sway.y * (this.sway.y < 0 ? room.down : room.up) + Math.sin(t * 0.17) * 0.006) * dist
+    if (stop.floor) this.eye.y = Math.max(this.eye.y, stop.floor)
     this.camera.position.copy(this.eye)
     this.camera.lookAt(this.look)
     this.camera.updateMatrixWorld()
@@ -268,7 +279,7 @@ export class Engine {
     if (world && this.current !== name) { this.current = name; world.scene.add(this.curtain); wear(world.mood, this.setup.mist / 3); this.settle = 2; if (this.running) this.plan() }
     const coast = this.worlds.get('coast')?.coast, seen = world?.coast ? 1 - this.veil.value : 0
     this.covered = seen >= 1
-    if (coast) { coast.show(seen); coast.travel(this.tour); coast.run(seen > 0 && this.running && !this.idle) }
+    if (coast) { coast.show(seen); coast.travel(this.stroll()); coast.run(seen > 0 && this.running && !this.idle) }
     // Sahil kendi yüzeyinde açılır; altında yalnızca bulut kalır.
     if (world?.coast) { this.veil.value = 1; this.curtain.visible = true }
     if (!world) return
@@ -289,9 +300,10 @@ export class Engine {
     }
     this.lean.lerp(this.mouse, 1 - Math.exp(-dt * 3))
     this.sway.lerp(this.slant, 1 - Math.exp(-dt * 9))
+    if (this.held || this.slant.lengthSq()) this.held += (1 - this.held) * (1 - Math.exp(-dt * 2))
     if (!this.worlds.has(plan[Math.round(this.at)][0])) void this.need(Math.round(this.at))
     this.place(this.at, now / 1000)
-    if (this.current === 'coast') { const c = this.worlds.get('coast')?.coast; c?.tilt(this.sway.x, this.sway.y); c?.frame(dt) }
+    if (this.current === 'coast') this.worlds.get('coast')?.coast?.frame(dt)
     if (!this.covered) this.render()
     this.measure(now)
   }

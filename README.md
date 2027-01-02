@@ -16,13 +16,14 @@ npm run admin -- ad    # tek admin hesabı: parolayı sorar, gizli giriş bağla
 | `server/` | Fastify sunucusu, admin, haber okuma, canlı ölçüm, güvenlik başlıkları |
 | `web/engine/` | 3D motor: `index` sahne geçişi ve kalite, `sky` ışık ve hava, `common` ortak parçalar, `worlds/` altı sahne |
 | `web/coast/coast.js` | Fethiye kordon turu: CPIG motorunun derlenmiş hâli (CPIG deposu, `pnpm build:site`); verisi ve filmi `public/coast/` |
+| `scripts/coast.mjs` | Kordon turunun filmini CPIG motorundan kare kare çeker |
 | `scripts/world.mjs` | Dünya, Ay ve yıldız verisini hazırlar → `public/world/` (`npm run world`) |
 | `public/` | İkonlar ve açılış görselleri (`npm run icons`) |
 
 - **3D:** Three.js ile WebGPU, desteklenmiyorsa WebGL 2. Kalite cihaza göre seçilir ve kare hızına göre ayarlanır.
   Denemek için `?quality=low|medium|high` ve `?renderer=webgl`. Kordon turunun başlangıç saati `?hour=19`.
 - **Kordon turu:** güçlü ekran kartında ayrı iş parçacığında canlı çalışır; diğer cihazlarda aynı turun filmi kaydırmayla ilerler.
-- **Telefon eğimi:** `web/tilt.ts` dönüşü okur, bütün sahneler aynı kamera kaymasını kullanır; sahnenin hareket payı `Stop.sway` ile sınırlanır. iPhone izni ilk dokunuşta sorar. Hareketi azaltma ayarı açıksa çalışmaz.
+- **Telefon eğimi:** `web/tilt.ts` dönüşü okur, bütün sahneler aynı kamera kaymasını kullanır, kordon turu eğimle ileri geri yürür; sahnenin hareket payı `Stop.sway` ile sınırlanır. iPhone izni ilk dokunuşta sorar. Hareketi azaltma ayarı açıksa çalışmaz.
 - **Veri:** SQLite (`DATA_DIR`, varsayılan `data/`). Haberlerin yalnızca başlığı, kısa tanıtımı ve bağlantısı saklanır.
 - **Ayarlar:** `SITE_URL`, `PORT`, `HOST`, `DATA_DIR`, `BEHIND_PROXY`, `NEWS_INTERVAL_MINUTES`.
 - **Yayın:** sunucuda `bash deploy.sh install`, sonra `bash deploy.sh update`. Bütün komutlar: `bash deploy.sh help`.
